@@ -1,45 +1,214 @@
 /**
- * Motor Visual Híbrido Universal ($0 — Funciona en cualquier navegador y GPU)
+ * Motor Visual Híbrido Universal v2.1 ($0 — WebGL Anatómico + LAM 3DGS + Video Real)
  *
- * Consume los 52 canales ARKit + Pose 3D + Respiración de HumanBehaviorEngine a 60 FPS
- * y selecciona automáticamente el motor más realista soportado por el equipo:
- *
- * 1. "lam-3dgs": Avatar 3D Gaussian Splatting (LAM_WebRender) directo en navegador
- *    (cabeza, ojos, cuello y hombros volumétricos reales desde tu foto V4).
- * 2. "neural-video": Conexión opcional con backend local GPU (OpenAvatarChat / LiveTalking / MuseTalk)
- *    para video corporal y manos reales con fallback automático instantáneo si se desconecta.
- * 3. "living-25d": Motor Fotográfico Vivo 2.5D con los 6 estados de Nano Banana,
- *    máscara ocular difuminada sin bordes, lip-sync fonético y brillo ocular vivo (funciona en TODO dispositivo).
+ * CORRECCIÓN CLAVE:
+ * - El fondo del estudio permanece 100% INMÓVIL (cero efecto de "cámara tambaleándose").
+ * - Usa un Shader WebGL2/WebGL1 anatómico en GPU (60 FPS en iPhone, Android y PC) que
+ *   anima DE FORMA INDEPENDIENTE cada zona corporal de Sofía sobre los 6 frames reales de Nano Banana:
+ *     1. Cabeza y cuello: giro, inclinación de escucha y asentimiento sobre el pivote real del cuello
+ *     2. Ojos e iris: desplazamiento ocular sutil (microsacadas) + parpadeo real sin bordes
+ *     3. Cejas: elevación en énfasis vocal y expresión empática/curiosa
+ *     4. Mandíbula y labios: apertura/redondeo anatómico real + mezcla fotográfica localizada en la boca
+ *     5. Pecho y hombros: respiración torácica suave de ~4.2 s con el fondo congelado atrás
+ *     6. Manos y antebrazos: micro-gestos conversacionales naturales al explicar
+ * - Soporta además:
+ *     • Avatar 3D volumétrico LAM (`tutor_3dgs.zip`) vía LAM_WebRender
+ *     • Loops de video corporal real (`assets/tutor/loop_idle.mp4`, `loop_speaking.mp4`) o Stream GPU local
  */
 
 import { AVATAR_ASSETS } from './config.js';
 
 const LAM_CDN_URL = 'https://esm.sh/gaussian-splat-renderer-for-lam@latest';
 
+const VERTEX_SHADER_SRC = `
+  attribute vec2 aPos;
+  varying vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }
+`;
+
+// Fragment Shader Anatómico: fondo 100% fijo, deformación localizada SOLO en rostro, ojos, boca, pecho y manos
+const FRAGMENT_SHADER_SRC = `
+  precision highp float;
+
+  varying vec2 vUv;
+
+  uniform sampler2D uMaster;
+  uniform sampler2D uListening;
+  uniform sampler2D uSpeaking;
+  uniform sampler2D uCurious;
+  uniform sampler2D uCelebrate;
+  uniform sampler2D uTexBlink;
+
+  uniform vec2 uCanvasSize;
+  uniform vec2 uImageSize;
+
+  // Parámetros biomecánicos en tiempo real (52 canales ARKit + cuerpo)
+  uniform vec3 uHeadPose;     // x=yaw, y=pitch, z=roll
+  uniform vec2 uEyeGaze;      // x, y en [-1, 1]
+  uniform float uBlink;       // 0..1
+  uniform float uJawOpen;     // 0..1
+  uniform float uMouthFunnel; // 0..1
+  uniform float uMouthSmile;  // 0..1
+  uniform float uBrowLift;    // 0..1
+  uniform float uBreath;      // 0..1
+  uniform float uHandGesture; // -1..1 (gesto suave de manos al hablar)
+  uniform float uSpeakEnergy; // 0..1
+
+  // Pesos emocionales suavizados
+  uniform vec4 uEmoWeights;   // x=listening, y=curious, z=celebrate, w=speakingBlend
+
+  float ellipseMask(vec2 uv, vec2 center, vec2 radius, float softness) {
+    vec2 d = (uv - center) / radius;
+    float dist = length(d);
+    return 1.0 - smoothstep(1.0 - softness, 1.0, dist);
+  }
+
+  vec2 rotateAround(vec2 p, vec2 pivot, float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    vec2 rel = p - pivot;
+    return pivot + vec2(rel.x * c - rel.y * s, rel.x * s + rel.y * c);
+  }
+
+  void main() {
+    // 1. Mapeo cover centrado en rostro y parte superior del cuerpo (fondo 100% quieto)
+    float viewAspect = uCanvasSize.x / max(1.0, uCanvasSize.y);
+    float imgAspect = uImageSize.x / max(1.0, uImageSize.y);
+
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y); // origen arriba-izquierda (0,0)
+
+    if (viewAspect > imgAspect) {
+      float scaleY = imgAspect / viewAspect;
+      // Priorizar encuadre superior (y=0.05..0.85) para nunca cortar cabeza ni rostro
+      uv.y = uv.y * scaleY + (1.0 - scaleY) * 0.16;
+    } else {
+      float scaleX = viewAspect / imgAspect;
+      uv.x = uv.x * scaleX + (1.0 - scaleX) * 0.5;
+    }
+
+    vec2 baseUv = clamp(uv, 0.001, 0.999);
+    vec2 sampleUv = baseUv;
+
+    // 2. MASCARAS ANATÓMICAS CALIBRADAS PARA tutor_master.jpg (3:4)
+    // El fondo (pared, ventana izquierda, estante, plantas) recibe peso 0.0 => INMÓVIL
+
+    // A) Cabeza + cabello (pivote en la base del cuello: 0.49, 0.395)
+    vec2 neckPivot = vec2(0.49, 0.395);
+    float headMask = ellipseMask(baseUv, vec2(0.505, 0.225), vec2(0.215, 0.185), 0.55);
+    // Suavizar unión del cuello
+    float neckMask = ellipseMask(baseUv, vec2(0.49, 0.36), vec2(0.11, 0.08), 0.7);
+    float headTotal = clamp(headMask + neckMask * 0.45, 0.0, 1.0);
+
+    // Rotación natural de cabeza + asentimiento + giro sutil (solo sobre la cabeza, fondo 100% fijo)
+    float headRoll = -uHeadPose.z * 0.85 * headTotal;
+    sampleUv = rotateAround(sampleUv, neckPivot, headRoll);
+    sampleUv.x -= uHeadPose.x * 0.032 * headTotal;
+    sampleUv.y -= uHeadPose.y * 0.045 * headTotal;
+
+    // B) Respiración real en pecho y hombros (fondo 100% quieto)
+    float torsoMask = ellipseMask(baseUv, vec2(0.50, 0.58), vec2(0.28, 0.22), 0.52);
+    float breathWave = (uBreath - 0.5);
+    sampleUv.y += breathWave * 0.0085 * torsoMask;
+    sampleUv.x -= (baseUv.x - 0.50) * breathWave * 0.012 * torsoMask;
+
+    // C) Manos y antebrazos gesticulando suavemente al hablar
+    float leftHandMask  = ellipseMask(baseUv, vec2(0.34, 0.77), vec2(0.13, 0.10), 0.55);
+    float rightHandMask = ellipseMask(baseUv, vec2(0.60, 0.77), vec2(0.14, 0.10), 0.55);
+    sampleUv.y += uHandGesture * 0.016 * leftHandMask;
+    sampleUv.x -= uHandGesture * 0.008 * leftHandMask;
+    sampleUv.y -= uHandGesture * 0.014 * rightHandMask;
+    sampleUv.x += uHandGesture * 0.009 * rightHandMask;
+
+    // Coordenadas ya transformadas en espacio de cabeza para facciones internas
+    vec2 faceUv = sampleUv;
+
+    // D) Cejas: elevación orgánica al enfatizar palabras o mostrar curiosidad
+    float browMask = ellipseMask(faceUv, vec2(0.478, 0.200), vec2(0.125, 0.032), 0.65);
+    sampleUv.y += uBrowLift * 0.008 * browMask;
+
+    // E) Iris / Mirada ocular independiente (microsacadas reales dentro de cada ojo)
+    float leftEyeBall  = ellipseMask(faceUv, vec2(0.422, 0.237), vec2(0.032, 0.019), 0.62);
+    float rightEyeBall = ellipseMask(faceUv, vec2(0.526, 0.231), vec2(0.032, 0.019), 0.62);
+    float irisMask = clamp(leftEyeBall + rightEyeBall, 0.0, 1.0) * (1.0 - uBlink);
+    sampleUv.x -= uEyeGaze.x * 0.0065 * irisMask;
+    sampleUv.y -= uEyeGaze.y * 0.0042 * irisMask;
+
+    // F) Mandíbula y labios: apertura vertical + redondeo labial real según fonemas
+    float lowerJawMask = ellipseMask(faceUv, vec2(0.482, 0.328), vec2(0.075, 0.048), 0.65);
+    float lipCornerMask = ellipseMask(faceUv, vec2(0.482, 0.312), vec2(0.078, 0.032), 0.62);
+    // Bajar mentón y labio inferior cuando jawOpen sube
+    sampleUv.y -= uJawOpen * 0.013 * lowerJawMask * smoothstep(0.295, 0.335, faceUv.y);
+    // Redondear labios hacia adentro en vocales O/U (mouthFunnel) o estirar en sonrisa/E/I
+    float lipWidthDelta = (uMouthFunnel * 0.065) - (uMouthSmile * 0.032);
+    sampleUv.x += (faceUv.x - 0.482) * lipWidthDelta * lipCornerMask;
+
+    vec2 finalUv = clamp(sampleUv, 0.001, 0.999);
+
+    // 3. MEZCLA FOTOGRÁFICA MULTI-EXPRESIÓN (SOLO EN ZONA FACIAL PARA CERO PARPADEO EN FONDO)
+    vec3 colBase      = texture2D(uMaster, finalUv).rgb;
+    vec3 colListening = texture2D(uListening, finalUv).rgb;
+    vec3 colCurious   = texture2D(uCurious, finalUv).rgb;
+    vec3 colCelebrate = texture2D(uCelebrate, finalUv).rgb;
+    vec3 colSpeaking  = texture2D(uSpeaking, finalUv).rgb;
+    vec3 colBlink     = texture2D(uTexBlink, finalUv).rgb;
+
+    // Aplicar cambios emocionales de expresión principalmente dentro del rostro (preserva 100% nitidez del cuerpo/fondo)
+    float faceRegion = ellipseMask(faceUv, vec2(0.485, 0.265), vec2(0.185, 0.145), 0.55);
+
+    vec3 col = colBase;
+    col = mix(col, colListening, clamp(uEmoWeights.x * faceRegion, 0.0, 1.0));
+    col = mix(col, colCurious,   clamp(uEmoWeights.y * faceRegion, 0.0, 1.0));
+    col = mix(col, colCelebrate, clamp(uEmoWeights.z * faceRegion, 0.0, 1.0));
+
+    // Mezcla fotográfica de boca hablando localizada en zona bucal/mejillas inferiores
+    float mouthRegion = ellipseMask(faceUv, vec2(0.482, 0.312), vec2(0.105, 0.068), 0.58);
+    float speakAlpha = clamp(uEmoWeights.w * mouthRegion, 0.0, 0.96);
+    col = mix(col, colSpeaking, speakAlpha);
+
+    // Parpadeo real recortado con degradado suave EXCLUSIVAMENTE en los ojos
+    float eyeStripMask = ellipseMask(faceUv, vec2(0.476, 0.233), vec2(0.125, 0.036), 0.62);
+    float blinkAlpha = clamp(uBlink * eyeStripMask, 0.0, 0.98);
+    col = mix(col, colBlink, blinkAlpha);
+
+    // 4. Micro-brillo corneal dinámico sutil siguiendo la mirada
+    float catchL = 1.0 - smoothstep(0.0, 0.0042, length(faceUv - (vec2(0.425, 0.234) + uEyeGaze * vec2(0.0045, 0.0025))));
+    float catchR = 1.0 - smoothstep(0.0, 0.0042, length(faceUv - (vec2(0.529, 0.228) + uEyeGaze * vec2(0.0045, 0.0025))));
+    col += vec3(0.22) * (catchL + catchR) * (1.0 - uBlink);
+
+    // 5. Gradiente inferior muy sutil para legibilidad de botones sin oscurecer el rostro
+    float bottomShade = smoothstep(0.76, 1.0, vUv.y) * 0.0;
+    float lowerGrad = smoothstep(0.22, 0.0, vUv.y) * 0.32;
+    col *= (1.0 - lowerGrad - bottomShade);
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
 export class HybridAvatarRenderer {
   constructor({ canvas, lamContainer, neuralVideoEl, behaviorEngine, onModeChange }) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
     this.lamContainer = lamContainer;
     this.neuralVideoEl = neuralVideoEl;
     this.behavior = behaviorEngine;
     this.onModeChange = onModeChange || (() => {});
 
-    // Canvas auxiliar para recorte suave (feathered mask) del parpadeo ocular
-    this.blinkMaskCanvas = document.createElement('canvas');
-    this.blinkMaskCtx = this.blinkMaskCanvas.getContext('2d');
+    this.gl = null;
+    this.ctx2d = null;
+    this.program = null;
+    this.uniforms = {};
+    this.textures = {};
 
     this.activeMode = 'living-25d'; // 'living-25d' | 'lam-3dgs' | 'neural-video'
     this.images = {};
-    this.loaded25D = false;
+    this.imgSize = { w: 768, h: 1024 };
+    this.loaded = false;
     this.lamRenderer = null;
 
-    this.emotionWeights = {
-      warm: 1,
-      listening: 0,
-      curious: 0,
-      celebrate: 0,
-    };
+    this.emotionWeights = { listening: 0, curious: 0, celebrate: 0 };
+    this.handPhase = 0;
 
     this.running = false;
     this.rafId = null;
@@ -51,6 +220,7 @@ export class HybridAvatarRenderer {
 
   async init(preferredMode = 'living-25d') {
     await this._preloadNanoBananaFrames();
+    this._initWebGL();
     this._handleResize();
     window.addEventListener('resize', this._handleResize);
 
@@ -58,7 +228,13 @@ export class HybridAvatarRenderer {
       const ok = await this.enableLam3DGS('./assets/tutor/tutor_3dgs.zip');
       if (!ok) this.setMode('living-25d');
     } else {
-      this.setMode('living-25d');
+      // Detectar automáticamente si existen micro-videos reales en assets/tutor/loop_idle.mp4
+      const hasRealLoop = await this._probeLocalVideoLoop();
+      if (hasRealLoop) {
+        this.attachNeuralVideoStream('./assets/tutor/loop_idle.mp4', true);
+      } else {
+        this.setMode('living-25d');
+      }
     }
 
     this.running = true;
@@ -71,10 +247,20 @@ export class HybridAvatarRenderer {
     window.removeEventListener('resize', this._handleResize);
   }
 
+  async _probeLocalVideoLoop() {
+    try {
+      const res = await fetch('./assets/tutor/loop_idle.mp4', { method: 'HEAD' });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
   async _preloadNanoBananaFrames() {
     const loadOne = ([key, src]) =>
       new Promise((resolve) => {
         const img = new Image();
+        img.crossOrigin = 'anonymous';
         img.decoding = 'async';
         img.onload = () => {
           this.images[key] = img;
@@ -86,10 +272,106 @@ export class HybridAvatarRenderer {
 
     await Promise.all(Object.entries(AVATAR_ASSETS).map(loadOne));
     const fallback = this.images.master || Object.values(this.images)[0];
-    for (const k of Object.keys(AVATAR_ASSETS)) {
-      if (!this.images[k] && fallback) this.images[k] = fallback;
+    if (fallback) {
+      this.imgSize = { w: fallback.naturalWidth || 768, h: fallback.naturalHeight || 1024 };
+      for (const k of Object.keys(AVATAR_ASSETS)) {
+        if (!this.images[k]) this.images[k] = fallback;
+      }
+      this.loaded = true;
     }
-    this.loaded25D = Boolean(fallback);
+  }
+
+  _initWebGL() {
+    const gl =
+      this.canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' }) ||
+      this.canvas.getContext('webgl', { alpha: false, antialias: true });
+
+    if (!gl) {
+      console.warn('[HybridRenderer] WebGL no disponible, usando fallback Canvas 2D estático.');
+      this.ctx2d = this.canvas.getContext('2d', { alpha: false });
+      return;
+    }
+
+    this.gl = gl;
+
+    const compile = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.error('[HybridRenderer] Shader error:', gl.getShaderInfoLog(s));
+        return null;
+      }
+      return s;
+    };
+
+    const vs = compile(gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
+    const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
+    if (!vs || !fs) return;
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.error('[HybridRenderer] Program link error:', gl.getProgramInfoLog(prog));
+      return;
+    }
+
+    this.program = prog;
+    gl.useProgram(prog);
+
+    // Quad a pantalla completa
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+      gl.STATIC_DRAW
+    );
+    const aPos = gl.getAttribLocation(prog, 'aPos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    // Uniforms
+    const uNames = [
+      'uMaster', 'uListening', 'uSpeaking', 'uCurious', 'uCelebrate', 'uTexBlink',
+      'uCanvasSize', 'uImageSize', 'uHeadPose', 'uEyeGaze', 'uBlink',
+      'uJawOpen', 'uMouthFunnel', 'uMouthSmile', 'uBrowLift', 'uBreath',
+      'uHandGesture', 'uSpeakEnergy', 'uEmoWeights',
+    ];
+    for (const name of uNames) {
+      this.uniforms[name] = gl.getUniformLocation(prog, name);
+    }
+    this._uploadTextures();
+  }
+
+  _uploadTextures() {
+    if (!this.gl || !this.loaded) return;
+    const gl = this.gl;
+    const slots = [
+      ['master', 0, 'uMaster'],
+      ['listening', 1, 'uListening'],
+      ['speaking', 2, 'uSpeaking'],
+      ['curious', 3, 'uCurious'],
+      ['celebrate', 4, 'uCelebrate'],
+      ['blink', 5, 'uTexBlink'],
+    ];
+
+    for (const [key, unit, uName] of slots) {
+      const img = this.images[key];
+      if (!img) continue;
+      const tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.uniform1i(this.uniforms[uName], unit);
+      this.textures[key] = tex;
+    }
   }
 
   setMode(mode, labelNote = '') {
@@ -99,19 +381,16 @@ export class HybridAvatarRenderer {
     this.neuralVideoEl.classList.toggle('hidden', mode !== 'neural-video');
 
     const labels = {
-      'living-25d': 'Retrato Vivo 2.5D (Universal)',
-      'lam-3dgs': '3D Gaussian Splatting (LAM WebGL/WebGPU)',
-      'neural-video': 'Video Neural GPU (OpenAvatarChat/MuseTalk)',
+      'living-25d': 'Rig Anatómico WebGL',
+      'lam-3dgs': '3D Gaussian (LAM)',
+      'neural-video': 'Video Real en Vivo',
     };
     this.onModeChange(mode, labelNote || labels[mode] || mode);
   }
 
-  /**
-   * Activa el renderizador 3D volumétrico LAM (desde URL o archivo .zip elegido por el usuario)
-   */
   async enableLam3DGS(assetUrlOrBlobUrl) {
     try {
-      this.onModeChange('lam-3dgs', 'Cargando motor 3D Gaussian Splatting (LAM)...');
+      this.onModeChange('lam-3dgs', 'Cargando 3D LAM...');
       const GaussianSplats3D = await import(LAM_CDN_URL);
 
       this.lamContainer.innerHTML = '';
@@ -127,20 +406,18 @@ export class HybridAvatarRenderer {
         }
       );
 
-      this.setMode('lam-3dgs', '3D Gaussian Splatting Activo (52 canales ARKit)');
+      this.setMode('lam-3dgs', '3D Gaussian (LAM)');
       return true;
     } catch (err) {
-      console.warn('[HybridRenderer] Fallback seguro a Retrato Vivo 2.5D:', err);
-      this.setMode('living-25d', 'Retrato Vivo 2.5D (Fallback automático estable)');
+      console.warn('[HybridRenderer] Fallback a Rig Anatómico WebGL:', err);
+      this.setMode('living-25d', 'Rig Anatómico WebGL');
       return false;
     }
   }
 
-  /**
-   * Conecta un stream de video WebRTC / local de OpenAvatarChat o LiveTalking
-   */
-  attachNeuralVideoStream(mediaStreamOrUrl) {
+  attachNeuralVideoStream(mediaStreamOrUrl, loop = false) {
     try {
+      this.neuralVideoEl.loop = loop;
       if (typeof mediaStreamOrUrl === 'string') {
         this.neuralVideoEl.srcObject = null;
         this.neuralVideoEl.src = mediaStreamOrUrl;
@@ -148,10 +425,10 @@ export class HybridAvatarRenderer {
         this.neuralVideoEl.srcObject = mediaStreamOrUrl;
       }
       this.neuralVideoEl.play();
-      this.setMode('neural-video', 'Video Neural en Vivo (Cuerpo + Manos Reales)');
+      this.setMode('neural-video', loop ? 'Video Corporal Real' : 'Video Neural GPU');
       return true;
     } catch (err) {
-      console.warn('[HybridRenderer] No se pudo conectar video neural, usando 2.5D:', err);
+      console.warn('[HybridRenderer] Error conectando video, regresando a WebGL:', err);
       this.setMode('living-25d');
       return false;
     }
@@ -161,17 +438,15 @@ export class HybridAvatarRenderer {
     const rect = this.canvas.parentElement?.getBoundingClientRect();
     if (!rect) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.max(320, Math.floor(rect.width));
-    const height = Math.max(360, Math.floor(rect.height));
+    const width = Math.max(280, Math.floor(rect.width));
+    const height = Math.max(300, Math.floor(rect.height));
     this.canvas.width = Math.floor(width * dpr);
     this.canvas.height = Math.floor(height * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.viewW = width;
-    this.viewH = height;
-
-    this.blinkMaskCanvas.width = Math.floor(width * dpr);
-    this.blinkMaskCanvas.height = Math.floor(height * dpr);
-    this.blinkMaskCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.viewW = this.canvas.width;
+    this.viewH = this.canvas.height;
+    if (this.gl) {
+      this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    }
   }
 
   _loop(now) {
@@ -180,7 +455,11 @@ export class HybridAvatarRenderer {
     this.lastFrame = frame;
 
     if (this.activeMode === 'living-25d') {
-      this._render25D(frame);
+      if (this.gl && this.program) {
+        this._renderWebGL(frame, now);
+      } else if (this.ctx2d) {
+        this._renderFallback2D();
+      }
     } else if (this.activeMode === 'lam-3dgs' && this.lamRenderer?.updateBlendshapes) {
       try {
         this.lamRenderer.updateBlendshapes(frame.blendshapes, frame.headPose);
@@ -190,147 +469,57 @@ export class HybridAvatarRenderer {
     this.rafId = requestAnimationFrame(this._loop);
   }
 
-  _render25D(frame) {
-    if (!this.loaded25D || !this.viewW || !this.viewH) return;
-    const ctx = this.ctx;
-    const w = this.viewW;
-    const h = this.viewH;
-    const baseImg = this.images.master;
-    if (!baseImg) return;
+  _renderWebGL(frame, now) {
+    const gl = this.gl;
+    const u = this.uniforms;
 
-    // Suavizado de pesos de expresiones fotográficas
     const targetEmo = frame.emotion === 'speaking' ? 'warm' : frame.emotion;
-    for (const k of Object.keys(this.emotionWeights)) {
-      const want = k === targetEmo ? 1 : 0;
-      this.emotionWeights[k] += (want - this.emotionWeights[k]) * 0.12;
-    }
+    this.emotionWeights.listening += ((targetEmo === 'listening' ? 1 : 0) - this.emotionWeights.listening) * 0.12;
+    this.emotionWeights.curious += ((targetEmo === 'curious' ? 1 : 0) - this.emotionWeights.curious) * 0.12;
+    this.emotionWeights.celebrate += ((targetEmo === 'celebrate' ? 1 : 0) - this.emotionWeights.celebrate) * 0.12;
 
-    ctx.clearRect(0, 0, w, h);
-
-    const imgAspect = baseImg.naturalWidth / baseImg.naturalHeight;
-    const viewAspect = w / h;
-    const overscan = 1.07;
-
-    let drawW, drawH;
-    if (viewAspect > imgAspect) {
-      drawW = w * overscan;
-      drawH = drawW / imgAspect;
-    } else {
-      drawH = h * overscan;
-      drawW = drawH * imgAspect;
-    }
-
-    // Transformaciones biomecánicas desde el HumanBehaviorEngine
-    const { yaw, pitch, roll } = frame.headPose;
-    const { breath, swayX, shoulderLift } = frame.bodyMotion;
     const jaw = frame.blendshapes.jawOpen || 0;
-    const blinkAmt = ((frame.blendshapes.eyeBlinkLeft || 0) + (frame.blendshapes.eyeBlinkRight || 0)) * 0.5;
-
-    const offsetX = swayX * 4.2 - yaw * 54;
-    const offsetY = shoulderLift * 3.8 + pitch * 38;
-    const scaleX = 1 + breath * 0.0045 + jaw * 0.003;
-    const scaleY = 1 + breath * 0.0065 + jaw * 0.004;
-
-    const centerX = w / 2 + offsetX;
-    const verticalBias = Math.max(0, (drawH - h) * 0.34);
-    const centerY = h / 2 + verticalBias + offsetY;
-    const dx = -drawW / 2;
-    const dy = -drawH / 2;
-
-    ctx.save();
-    ctx.translate(centerX, centerY);
-    ctx.rotate(roll * 0.45);
-    ctx.scale(scaleX, scaleY);
-
-    // 1. Capa base cálida (Nano Banana V4)
-    ctx.globalAlpha = 1;
-    ctx.drawImage(baseImg, dx, dy, drawW, drawH);
-
-    // 2. Capas emocionales alineadas píxel a píxel
-    const emoKeys = ['listening', 'curious', 'celebrate'];
-    for (const key of emoKeys) {
-      const alpha = this.emotionWeights[key];
-      if (alpha > 0.01 && this.images[key]) {
-        ctx.globalAlpha = Math.min(1, alpha);
-        ctx.drawImage(this.images[key], dx, dy, drawW, drawH);
-      }
-    }
-
-    // 3. Lip-Sync fonético real (usa jawOpen + mouthFunnel de SpanishLipSyncTimeline)
-    const mouthEnergy = Math.min(
-      1,
-      jaw * 1.15 + (frame.blendshapes.mouthFunnel || 0) * 0.35 - (frame.blendshapes.mouthClose || 0) * 0.65
+    const funnel = frame.blendshapes.mouthFunnel || 0;
+    const smile = ((frame.blendshapes.mouthSmileLeft || 0) + (frame.blendshapes.mouthSmileRight || 0)) * 0.5;
+    const blink = ((frame.blendshapes.eyeBlinkLeft || 0) + (frame.blendshapes.eyeBlinkRight || 0)) * 0.5;
+    const brow = Math.max(frame.blendshapes.browInnerUp || 0, frame.blendshapes.browOuterUpLeft || 0);
+    const speakBlend = Math.max(
+      0,
+      Math.min(1, jaw * 1.2 + funnel * 0.35 - (frame.blendshapes.mouthClose || 0) * 0.65)
     );
-    if (mouthEnergy > 0.04 && this.images.speaking) {
-      ctx.globalAlpha = Math.max(0, Math.min(0.96, mouthEnergy));
-      ctx.drawImage(this.images.speaking, dx, dy, drawW, drawH);
-    }
 
-    ctx.restore();
+    // Gesto conversacional suave en manos cuando habla (y muy sutil en reposo)
+    const t = now * 0.001;
+    const handAmp = frame.state === 'SPEAKING' ? 0.85 : frame.state === 'LISTENING' ? 0.2 : 0.12;
+    const handGesture = Math.sin(t * 2.4) * handAmp * (0.45 + jaw * 0.75);
 
-    // 4. Parpadeo natural con máscara radial difuminada (0 bordes visibles sobre cualquier emoción)
-    if (blinkAmt > 0.02 && this.images.blink) {
-      const bctx = this.blinkMaskCtx;
-      bctx.clearRect(0, 0, w, h);
-      bctx.save();
-      bctx.translate(centerX, centerY);
-      bctx.rotate(roll * 0.45);
-      bctx.scale(scaleX, scaleY);
-      bctx.drawImage(this.images.blink, dx, dy, drawW, drawH);
+    gl.useProgram(this.program);
+    gl.uniform2f(u.uCanvasSize, this.viewW || this.canvas.width, this.viewH || this.canvas.height);
+    gl.uniform2f(u.uImageSize, this.imgSize.w, this.imgSize.h);
+    gl.uniform3f(u.uHeadPose, frame.headPose.yaw, frame.headPose.pitch, frame.headPose.roll);
+    gl.uniform2f(u.uEyeGaze, frame.eyeGaze.x, frame.eyeGaze.y);
+    gl.uniform1f(u.uBlink, blink);
+    gl.uniform1f(u.uJawOpen, jaw);
+    gl.uniform1f(u.uMouthFunnel, funnel);
+    gl.uniform1f(u.uMouthSmile, smile);
+    gl.uniform1f(u.uBrowLift, brow);
+    gl.uniform1f(u.uBreath, frame.bodyMotion.breath);
+    gl.uniform1f(u.uHandGesture, handGesture);
+    gl.uniform1f(u.uSpeakEnergy, speakBlend);
+    gl.uniform4f(
+      u.uEmoWeights,
+      this.emotionWeights.listening,
+      this.emotionWeights.curious,
+      this.emotionWeights.celebrate,
+      speakBlend
+    );
 
-      // Aplicar máscara radial suave exclusivamente en la franja ocular
-      bctx.globalCompositeOperation = 'destination-in';
-      const eyeCx = dx + drawW * 0.485;
-      const eyeCy = dy + drawH * 0.232;
-      const eyeR = drawW * 0.175;
-      bctx.save();
-      bctx.translate(eyeCx, eyeCy);
-      bctx.scale(1.0, 0.36);
-      const maskGrad = bctx.createRadialGradient(0, 0, eyeR * 0.45, 0, 0, eyeR);
-      maskGrad.addColorStop(0, 'rgba(255,255,255,1)');
-      maskGrad.addColorStop(0.75, 'rgba(255,255,255,0.92)');
-      maskGrad.addColorStop(1, 'rgba(255,255,255,0)');
-      bctx.fillStyle = maskGrad;
-      bctx.beginPath();
-      bctx.arc(0, 0, eyeR, 0, Math.PI * 2);
-      bctx.fill();
-      bctx.restore();
-      bctx.restore();
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
 
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, blinkAmt * 0.98);
-      ctx.drawImage(this.blinkMaskCanvas, 0, 0, w, h);
-      ctx.restore();
-    }
-
-    // 5. Micro-reflejo corneal sutil (catchlight dinámico que sigue el ojo humano)
-    if (blinkAmt < 0.45) {
-      const eyeShiftX = frame.eyeGaze.x * 2.2;
-      const eyeShiftY = frame.eyeGaze.y * 1.4;
-      ctx.save();
-      ctx.translate(centerX, centerY);
-      ctx.rotate(roll * 0.45);
-      ctx.scale(scaleX, scaleY);
-      ctx.fillStyle = `rgba(255, 255, 255, ${(1 - blinkAmt) * 0.22})`;
-      // Ojo izquierdo y derecho
-      const lx = dx + drawW * 0.432 + eyeShiftX;
-      const ly = dy + drawH * 0.234 + eyeShiftY;
-      const rx = dx + drawW * 0.538 + eyeShiftX;
-      const ry = dy + drawH * 0.230 + eyeShiftY;
-      ctx.beginPath();
-      ctx.arc(lx, ly, Math.max(1.3, drawW * 0.0024), 0, Math.PI * 2);
-      ctx.arc(rx, ry, Math.max(1.3, drawW * 0.0024), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 6. Iluminación atmosférica de estudio y pulso cálido al hablar
-    ctx.save();
-    const vignette = ctx.createRadialGradient(w * 0.5, h * 0.36, w * 0.18, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
-    vignette.addColorStop(0, 'rgba(255, 245, 238, 0)');
-    vignette.addColorStop(1, 'rgba(11, 13, 20, 0.36)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, w, h);
-    ctx.restore();
+  _renderFallback2D() {
+    const img = this.images.master;
+    if (!img || !this.ctx2d) return;
+    this.ctx2d.drawImage(img, 0, 0, this.canvas.width, this.canvas.height);
   }
 }
