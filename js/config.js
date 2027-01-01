@@ -7,10 +7,14 @@
 export const AVATAR_ASSETS = {
   master: './assets/tutor/tutor_master.jpg',
   listening: './assets/tutor/tutor_listening.jpg',
+  empathy: './assets/tutor/tutor_empathy.jpg',
+  think: './assets/tutor/tutor_think.jpg',
   blink: './assets/tutor/tutor_blink.jpg',
   speaking: './assets/tutor/tutor_speaking.jpg',
   curious: './assets/tutor/tutor_curious.jpg',
   celebrate: './assets/tutor/tutor_celebrate.jpg',
+  lookLeft: './assets/tutor/tutor_look_left.jpg',
+  lookRight: './assets/tutor/tutor_look_right.jpg',
 };
 
 export const REGIONAL_MODISMOS = {

@@ -1,18 +1,19 @@
 /**
- * Motor Biomecánico Humanoide (52 Canales ARKit + Máquina de Estados Estable)
+ * Motor Biomecánico Humanoide v5.0 (52 Canales ARKit + Kinesia Social Recíproca)
  *
- * El "sistema nervioso" que hace que la Tutora se comporte como una persona real
- * independientemente del motor visual conectado (LAM 3DGS, Video Neural o Retrato 2.5D):
- *
- * - Estados limpios: IDLE | LISTENING | THINKING | SPEAKING
- * - Microsacadas oculares orgánicas (los ojos humanos nunca están 100% inmóviles)
- * - Parpadeo natural asíncrono con 18% de parpadeos dobles
- * - Pausa de pensamiento humana (desvío breve de mirada arriba-derecha antes de responder)
- * - Escucha activa (inclinación sutil de cabeza + asentimientos suaves al escucharte)
- * - Respiración torácica/hombros continua de ~4.2 s y micro-asimetría expresiva
+ * El "sistema nervioso" que gobierna a Sofía en tiempo real (60 FPS):
+ * - Estados conversacionales: IDLE | LISTENING | THINKING | SPEAKING
+ * - Integra `KinesicsEngine` para comunicación no verbal real y sutil (Regla del 30%):
+ *     • Coordinación "Ojos lideran a la Cabeza" con Zona Muerta (12%) y resorte amortiguado
+ *     • Espejo emocional sutil (sonrisa, empatía, asentimiento) con latencia orgánica 380–650 ms
+ *     • Backchanneling discreto al escucharte hablar
+ *     • Desvío cognitivo elegante de mirada al pensar una respuesta
+ *     • Reflejo real de parpadeo al cambiar dirección de mirada + 18% parpadeos dobles
+ *     • Respiración biológica variable (3.8–4.7 s) y micro-gestos asimétricos de manos
  */
 
 import { SpanishLipSyncTimeline } from './spanishLipSync.js';
+import { KinesicsEngine } from './kinesicsEngine.js?v=50';
 
 export const ARKIT_CHANNELS = [
   'eyeBlinkLeft', 'eyeBlinkRight',
@@ -31,65 +32,71 @@ export const ARKIT_CHANNELS = [
 
 const EMOTION_TARGETS = {
   warm: {
-    mouthSmileLeft: 0.36, mouthSmileRight: 0.34,
-    cheekSquintLeft: 0.22, cheekSquintRight: 0.20,
-    browInnerUp: 0.12, eyeSquintLeft: 0.14, eyeSquintRight: 0.14,
+    mouthSmileLeft: 0.34, mouthSmileRight: 0.32,
+    cheekSquintLeft: 0.20, cheekSquintRight: 0.18,
+    browInnerUp: 0.10, eyeSquintLeft: 0.12, eyeSquintRight: 0.12,
   },
   listening: {
-    mouthSmileLeft: 0.22, mouthSmileRight: 0.21,
-    browInnerUp: 0.18, browOuterUpLeft: 0.10, browOuterUpRight: 0.10,
-    eyeWideLeft: 0.12, eyeWideRight: 0.12,
+    mouthSmileLeft: 0.20, mouthSmileRight: 0.19,
+    browInnerUp: 0.16, browOuterUpLeft: 0.08, browOuterUpRight: 0.08,
+    eyeWideLeft: 0.08, eyeWideRight: 0.08,
+  },
+  empathy: {
+    mouthSmileLeft: 0.15, mouthSmileRight: 0.14,
+    browInnerUp: 0.32, browOuterUpLeft: 0.06, browOuterUpRight: 0.06,
+    eyeSquintLeft: 0.14, eyeSquintRight: 0.14,
+  },
+  think: {
+    mouthSmileLeft: 0.06, mouthSmileRight: 0.06,
+    mouthPressLeft: 0.14, mouthPressRight: 0.14,
+    browInnerUp: 0.14, browOuterUpRight: 0.12,
   },
   curious: {
-    mouthSmileLeft: 0.12, mouthSmileRight: 0.04,
-    mouthPressLeft: 0.18, mouthPressRight: 0.22,
-    browOuterUpLeft: 0.42, browInnerUp: 0.26, browDownRight: 0.12,
-    eyeSquintRight: 0.14,
+    mouthSmileLeft: 0.14, mouthSmileRight: 0.06,
+    mouthPressLeft: 0.14, mouthPressRight: 0.18,
+    browOuterUpLeft: 0.38, browInnerUp: 0.24, browDownRight: 0.10,
+    eyeSquintRight: 0.12,
   },
   celebrate: {
-    mouthSmileLeft: 0.78, mouthSmileRight: 0.76,
-    cheekSquintLeft: 0.56, cheekSquintRight: 0.54,
-    eyeSquintLeft: 0.42, eyeSquintRight: 0.40,
-    browOuterUpLeft: 0.28, browOuterUpRight: 0.28,
-    jawOpen: 0.18,
+    mouthSmileLeft: 0.72, mouthSmileRight: 0.70,
+    cheekSquintLeft: 0.50, cheekSquintRight: 0.48,
+    eyeSquintLeft: 0.36, eyeSquintRight: 0.34,
+    browOuterUpLeft: 0.24, browOuterUpRight: 0.24,
+    jawOpen: 0.12,
   },
   speaking: {
-    mouthSmileLeft: 0.28, mouthSmileRight: 0.26,
-    browInnerUp: 0.18, cheekSquintLeft: 0.16, cheekSquintRight: 0.16,
+    mouthSmileLeft: 0.26, mouthSmileRight: 0.24,
+    browInnerUp: 0.16, cheekSquintLeft: 0.14, cheekSquintRight: 0.14,
   },
 };
 
 export class HumanBehaviorEngine {
   constructor() {
     this.state = 'IDLE'; // IDLE | LISTENING | THINKING | SPEAKING
-    this.emotion = 'warm'; // warm | listening | curious | celebrate | speaking
+    this.emotion = 'warm'; // warm | listening | empathy | think | curious | celebrate | speaking
+
+    this.kinesics = new KinesicsEngine();
 
     this.blendshapes = {};
     for (const ch of ARKIT_CHANNELS) this.blendshapes[ch] = 0;
 
     this.headPose = { yaw: 0, pitch: 0, roll: 0 };
-    this.bodyMotion = { breath: 0, swayX: 0, nodOffset: 0, shoulderLift: 0 };
+    this.bodyMotion = { breath: 0.5, swayX: 0, lean: 0, nodOffset: 0, shoulderLift: 0 };
+    this.hands = { left: 0, right: 0 };
 
-    // Objetivo de mirada externa (posición del estudiante en cámara [-1, 1])
-    this.studentGaze = { x: 0, y: 0 };
-
-    // Microsacadas oculares (movimientos naturales del ojo humano)
-    this.saccade = { x: 0, y: 0, nextAt: performance.now() + 900 };
+    // Microsacadas oculares (movimientos rápidos fisiológicos entre ojo izq/der de quien te habla)
+    this.saccade = { x: 0, y: 0, nextAt: performance.now() + 950 };
     this.currentEye = { x: 0, y: 0 };
+    this._prevEyeX = 0;
 
-    // Parpadeo orgánico
+    // Parpadeo orgánico asíncrono
     this.blink = { amount: 0, phase: 'idle', nextAt: performance.now() + 2600, doubleQueued: false };
 
-    // Impulso de asentimiento (escucha activa)
-    this.nodImpulse = 0;
-
-    // Pausa de pensamiento (desvío breve de mirada al elaborar una respuesta)
-    this.thinkingGazeOffset = { x: 0, y: 0 };
-
-    // Lip-Sync fonético español + soporte de formantes acústicos reales (Audio2ArkEngine)
+    // Lip-Sync fonético español + analizador acústico FFT
     this.lipSync = new SpanishLipSyncTimeline();
     this.audio2Ark = null;
     this.speechStress = 0;
+    this.isClausePaused = false;
 
     this.startTime = performance.now();
     this.lastTick = this.startTime;
@@ -98,33 +105,57 @@ export class HumanBehaviorEngine {
   setState(newState) {
     if (this.state === newState) return;
     this.state = newState;
+    this.kinesics.setConversationState(newState);
 
-    if (newState === 'THINKING') {
-      // Micro-comportamiento humano: al pensar una respuesta, la mirada se desvía brevemente arriba a un lado
-      const dir = Math.random() > 0.4 ? 1 : -1;
-      this.thinkingGazeOffset = { x: dir * 0.42, y: -0.28 };
+    if (newState === 'THINKING' || newState === 'SPEAKING') {
       this.triggerBlink();
-    } else {
-      this.thinkingGazeOffset = { x: 0, y: 0 };
     }
-
     if (newState === 'LISTENING') {
       this.setEmotion('listening');
     }
   }
 
   setEmotion(emotion) {
-    const map = { master: 'warm', warm: 'warm', listening: 'listening', speaking: 'speaking', curious: 'curious', celebrate: 'celebrate' };
+    const map = {
+      master: 'warm',
+      warm: 'warm',
+      listening: 'listening',
+      empathy: 'empathy',
+      think: 'think',
+      speaking: 'speaking',
+      curious: 'curious',
+      celebrate: 'celebrate',
+    };
     this.emotion = map[emotion] || 'warm';
   }
 
   setStudentPosition(normX, normY) {
-    this.studentGaze.x = Math.max(-1, Math.min(1, normX));
-    this.studentGaze.y = Math.max(-1, Math.min(1, normY));
+    this.kinesics.ingestVision({
+      faceDetected: true,
+      faceX: normX,
+      faceY: normY,
+      faceScale: this.kinesics.user.faceScale,
+      userRoll: this.kinesics.user.userRoll,
+      emotion: this.kinesics.user.emotion,
+      smileScore: this.kinesics.user.smileScore,
+      frownScore: this.kinesics.user.frownScore,
+    });
   }
 
-  triggerNod(strength = 1.0) {
-    this.nodImpulse = Math.max(this.nodImpulse, strength);
+  ingestVision(telemetry) {
+    this.kinesics.ingestVision(telemetry);
+  }
+
+  ingestUserGesture(type) {
+    this.kinesics.ingestUserGesture(type);
+  }
+
+  notifyUserSpeakingPulse() {
+    this.kinesics.notifyUserSpeakingPulse();
+  }
+
+  triggerNod(strength = 0.55) {
+    this.kinesics.triggerSoftNod(strength, 1);
   }
 
   triggerBlink() {
@@ -135,6 +166,10 @@ export class HumanBehaviorEngine {
 
   attachAudioAnalyzer(audio2ArkEngine) {
     this.audio2Ark = audio2ArkEngine;
+  }
+
+  setClausePaused(paused) {
+    this.isClausePaused = Boolean(paused);
   }
 
   prepareSpeech(text, rate = 1.0) {
@@ -148,11 +183,12 @@ export class HumanBehaviorEngine {
 
   syncSpeechWord(charIndex, totalChars) {
     this.lipSync.syncToCharIndex(charIndex, totalChars);
-    this.speechStress = Math.min(1, this.speechStress + 0.55);
+    this.speechStress = Math.min(1, this.speechStress + 0.52);
   }
 
   stopSpeech() {
     this.lipSync.stop();
+    this.isClausePaused = false;
     if (this.state === 'SPEAKING') {
       this.setState('IDLE');
     }
@@ -161,80 +197,13 @@ export class HumanBehaviorEngine {
   step(now = performance.now()) {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTick) / 1000));
     this.lastTick = now;
-    const t = (now - this.startTime) / 1000;
 
-    // 1. Respiración orgánica (~4.2s ciclo) + balanceo postural suave
-    const breathWave = Math.sin(t * 1.48);
-    this.bodyMotion.breath = (breathWave + 1) * 0.5;
-    this.bodyMotion.shoulderLift = breathWave * 0.5 + Math.sin(t * 0.74) * 0.15;
-    this.bodyMotion.swayX = Math.sin(t * 0.58) * 0.65 + Math.cos(t * 1.07) * 0.25;
-
-    if (this.nodImpulse > 0.001) {
-      this.nodImpulse = Math.max(0, this.nodImpulse - dt * 2.0);
-    }
-    this.bodyMotion.nodOffset = Math.sin(this.nodImpulse * Math.PI * 2) * this.nodImpulse;
-
-    // 2. Parpadeo asíncrono natural (2.5 - 5.5 s, más frecuente en transiciones)
-    if (this.blink.phase === 'idle' && now >= this.blink.nextAt) {
-      this.blink.phase = 'closing';
-      this.blink.doubleQueued = Math.random() < 0.18;
-    }
-    if (this.blink.phase === 'closing') {
-      this.blink.amount = Math.min(1, this.blink.amount + dt * 14.5);
-      if (this.blink.amount >= 1) this.blink.phase = 'opening';
-    } else if (this.blink.phase === 'opening') {
-      this.blink.amount = Math.max(0, this.blink.amount - dt * 9.8);
-      if (this.blink.amount <= 0) {
-        this.blink.phase = 'idle';
-        this.blink.nextAt = this.blink.doubleQueued
-          ? now + 160
-          : now + 2600 + Math.random() * 2900;
-        this.blink.doubleQueued = false;
-      }
-    }
-
-    // 3. Microsacadas oculares (saltos rápidos naturales entre ojo izq/der del estudiante)
-    if (now >= this.saccade.nextAt) {
-      const span = this.state === 'SPEAKING' ? 0.16 : 0.11;
-      this.saccade.x = (Math.random() - 0.5) * 2 * span;
-      this.saccade.y = (Math.random() - 0.5) * 1.4 * span;
-      this.saccade.nextAt = now + 450 + Math.random() * 950;
-    }
-
-    const desiredEyeX = Math.max(-1, Math.min(1, this.studentGaze.x * 0.55 + this.saccade.x + this.thinkingGazeOffset.x));
-    const desiredEyeY = Math.max(-1, Math.min(1, this.studentGaze.y * 0.45 + this.saccade.y + this.thinkingGazeOffset.y));
-    const eyeLerp = Math.min(1, dt * 14);
-    this.currentEye.x += (desiredEyeX - this.currentEye.x) * eyeLerp;
-    this.currentEye.y += (desiredEyeY - this.currentEye.y) * eyeLerp;
-
-    // 4. Pose de cabeza 3D natural (yaw, pitch, roll en radianes)
-    const listeningRoll = this.state === 'LISTENING' ? 0.055 : 0;
-    const curiousRoll = this.emotion === 'curious' ? -0.048 : 0;
-    const speakPitch = this.state === 'SPEAKING' ? Math.sin(t * 4.4) * 0.028 * (0.4 + this.speechStress) : 0;
-    const speakYaw = this.state === 'SPEAKING' ? Math.sin(t * 1.9) * 0.035 : 0;
-
-    const targetYaw = this.studentGaze.x * 0.16 + this.thinkingGazeOffset.x * 0.12 + speakYaw + Math.sin(t * 0.42) * 0.025;
-    const targetPitch =
-      this.studentGaze.y * 0.10 +
-      this.thinkingGazeOffset.y * 0.08 +
-      this.bodyMotion.nodOffset * 0.14 +
-      speakPitch +
-      breathWave * 0.012;
-    const targetRoll = listeningRoll + curiousRoll + Math.sin(t * 0.51) * 0.018 + this.studentGaze.x * 0.03;
-
-    const headLerp = Math.min(1, dt * 4.6);
-    this.headPose.yaw += (targetYaw - this.headPose.yaw) * headLerp;
-    this.headPose.pitch += (targetPitch - this.headPose.pitch) * headLerp;
-    this.headPose.roll += (targetRoll - this.headPose.roll) * headLerp;
-
-    // 5. Mezclador de 52 canales ARKit (Emoción + Audio Acústico FFT Real + Fonemas Español + Parpadeo)
-    this.speechStress = Math.max(0, this.speechStress - dt * 3.2);
-    const emoTargets = EMOTION_TARGETS[this.emotion] || EMOTION_TARGETS.warm;
+    // 1. Mezclador acústico + fonético para sincronía labial y énfasis facial
+    this.speechStress = Math.max(0, this.speechStress - dt * 3.0);
     const acousticViseme = this.audio2Ark ? this.audio2Ark.sampleAudioFormants() : null;
-    const phoneticViseme = this.state === 'SPEAKING' ? this.lipSync.sample(now) : null;
+    const phoneticViseme = this.state === 'SPEAKING' && !this.isClausePaused ? this.lipSync.sample(now) : null;
     const viseme = acousticViseme
       ? {
-          // Fusión de alta precisión: onda acústica real (Kokoro/TTS) + forma fonética de vocales/consonantes
           jawOpen: Math.max(acousticViseme.jawOpen, (phoneticViseme?.jawOpen || 0) * 0.55),
           mouthFunnel: Math.max(acousticViseme.mouthFunnel, (phoneticViseme?.mouthFunnel || 0) * 0.65),
           mouthPucker: Math.max(acousticViseme.mouthPucker, (phoneticViseme?.mouthPucker || 0) * 0.65),
@@ -245,23 +214,84 @@ export class HumanBehaviorEngine {
         }
       : phoneticViseme;
 
-    const smooth = Math.min(1, dt * 11.5);
-    const mouthSmooth = Math.min(1, dt * 20.0);
+    // 2. Avanzar Kinesia Social Recíproca (Ojos lideran a la Cabeza, Zona Muerta, Backchanneling, Respiración)
+    const kin = this.kinesics.step(now, dt, {
+      speaking: this.state === 'SPEAKING',
+      jaw: viseme?.jawOpen || 0,
+      stress: Math.max(this.speechStress, viseme?.stress || 0),
+      clausePaused: this.isClausePaused,
+    });
+
+    // 3. Parpadeo asíncrono natural (2.7–5.8 s + 18% doble parpadeo + reflejo en cambios de mirada)
+    if (Math.abs(kin.eyeGaze.x - this._prevEyeX) > 0.24 && this.blink.phase === 'idle') {
+      this.blink.phase = 'closing';
+      this.blink.doubleQueued = false;
+    }
+    this._prevEyeX += (kin.eyeGaze.x - this._prevEyeX) * Math.min(1, dt * 8);
+
+    if (this.blink.phase === 'idle' && now >= this.blink.nextAt) {
+      this.blink.phase = 'closing';
+      this.blink.doubleQueued = Math.random() < 0.18;
+    }
+    if (this.blink.phase === 'closing') {
+      this.blink.amount = Math.min(1, this.blink.amount + dt * 15.0);
+      if (this.blink.amount >= 1) this.blink.phase = 'opening';
+    } else if (this.blink.phase === 'opening') {
+      this.blink.amount = Math.max(0, this.blink.amount - dt * 10.2);
+      if (this.blink.amount <= 0) {
+        this.blink.phase = 'idle';
+        this.blink.nextAt = this.blink.doubleQueued
+          ? now + 170
+          : now + 2700 + Math.random() * 3100;
+        this.blink.doubleQueued = false;
+      }
+    }
+
+    // 4. Microsacadas fisiológicas sutiles (el ojo vivo nunca está 100% congelado)
+    if (now >= this.saccade.nextAt) {
+      const span = this.state === 'SPEAKING' ? 0.12 : 0.08;
+      this.saccade.x = (Math.random() - 0.5) * 2 * span;
+      this.saccade.y = (Math.random() - 0.5) * 1.2 * span;
+      this.saccade.nextAt = now + 520 + Math.random() * 1100;
+    }
+
+    this.currentEye.x = Math.max(-1, Math.min(1, kin.eyeGaze.x + this.saccade.x));
+    this.currentEye.y = Math.max(-1, Math.min(1, kin.eyeGaze.y + this.saccade.y));
+
+    this.headPose = kin.headPose;
+    this.bodyMotion = {
+      breath: kin.torso.breath,
+      swayX: kin.torso.swayX,
+      lean: kin.torso.lean,
+      nodOffset: kin.headPose.pitch,
+      shoulderLift: (kin.torso.breath - 0.5) * 0.85,
+    };
+    this.hands = kin.hands;
+
+    // 5. Fusión de 52 canales ARKit (Emoción base + Overlay social recíproco + Visema + Parpadeo)
+    const baseEmoTargets = EMOTION_TARGETS[this.emotion] || EMOTION_TARGETS.warm;
+    const socialEmo = kin.socialOverlay.expression && kin.socialOverlay.strength > 0.02
+      ? EMOTION_TARGETS[kin.socialOverlay.expression]
+      : null;
+    const socialAlpha = socialEmo ? kin.socialOverlay.strength : 0;
+
+    const smooth = Math.min(1, dt * 10.5);
+    const mouthSmooth = Math.min(1, dt * 19.0);
 
     for (const ch of ARKIT_CHANNELS) {
-      let target = emoTargets[ch] || 0;
+      let target = baseEmoTargets[ch] || 0;
+      if (socialEmo) {
+        target = target * (1 - socialAlpha * 0.75) + (socialEmo[ch] || 0) * (socialAlpha * 0.75);
+      }
 
-      // Parpadeo (ligera asimetría realista de 3%)
       if (ch === 'eyeBlinkLeft') target = this.blink.amount;
       if (ch === 'eyeBlinkRight') target = Math.min(1, this.blink.amount * 0.97);
 
-      // Dirección ocular
       if (ch === 'eyeLookOutLeft' || ch === 'eyeLookInRight') target = Math.max(0, -this.currentEye.x);
       if (ch === 'eyeLookInLeft' || ch === 'eyeLookOutRight') target = Math.max(0, this.currentEye.x);
       if (ch === 'eyeLookUpLeft' || ch === 'eyeLookUpRight') target = Math.max(0, -this.currentEye.y);
       if (ch === 'eyeLookDownLeft' || ch === 'eyeLookDownRight') target = Math.max(0, this.currentEye.y);
 
-      // Lip-Sync fonético y énfasis facial al hablar
       if (viseme) {
         if (ch === 'jawOpen') target = Math.max(target, viseme.jawOpen);
         if (ch === 'mouthFunnel') target = viseme.mouthFunnel;
@@ -269,10 +299,10 @@ export class HumanBehaviorEngine {
         if (ch === 'mouthClose') target = viseme.mouthClose;
         if (ch === 'mouthUpperUpLeft' || ch === 'mouthUpperUpRight') target = viseme.mouthUpperUp;
         if (ch === 'mouthSmileLeft' || ch === 'mouthSmileRight') {
-          target = Math.max(target * 0.7, viseme.mouthSmile * 0.65);
+          target = Math.max(target * 0.72, viseme.mouthSmile * 0.62);
         }
         if (ch === 'browInnerUp' || ch === 'browOuterUpLeft' || ch === 'browOuterUpRight') {
-          target = Math.min(1, target + ((viseme.stress || 0) * 0.25 + this.speechStress * 0.18));
+          target = Math.min(1, target + ((viseme.stress || 0) * 0.22 + this.speechStress * 0.16));
         }
       }
 
@@ -283,9 +313,13 @@ export class HumanBehaviorEngine {
     return {
       state: this.state,
       emotion: this.emotion,
+      socialOverlay: kin.socialOverlay,
+      gazeAversionActive: kin.gazeAversionActive,
+      motionNode: kin.motionNode,
       blendshapes: this.blendshapes,
       headPose: this.headPose,
       bodyMotion: this.bodyMotion,
+      hands: this.hands,
       eyeGaze: this.currentEye,
     };
   }

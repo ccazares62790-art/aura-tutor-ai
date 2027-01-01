@@ -136,12 +136,16 @@ export class VisionEngine {
       emotionLabel: 'Atento',
       faceX: 0,
       faceY: 0,
+      faceScale: 0.24,
+      userRoll: 0,
+      smileScore: 0,
+      frownScore: 0,
       handGesture: null,
       confidence: 0,
       summaryForAI: '',
     };
 
-    // 1. Análisis facial (52 blendshapes + posición + cabeceo)
+    // 1. Análisis facial (52 blendshapes + posición + distancia + inclinación + cabeceo)
     if (this.faceLandmarker) {
       const result = this.faceLandmarker.detectForVideo(this.videoEl, now);
       if (result.faceLandmarks?.length > 0) {
@@ -151,6 +155,17 @@ export class VisionEngine {
         // Espejo horizontal (cámara frontal)
         telemetry.faceX = (0.5 - nose.x) * 2;
         telemetry.faceY = (nose.y - 0.5) * 2;
+
+        // Distancia aproximada (escala facial entre comisuras oculares externas 33 y 263) e inclinación (roll)
+        const leftEyeOuter = landmarks[33];
+        const rightEyeOuter = landmarks[263];
+        if (leftEyeOuter && rightEyeOuter) {
+          const dx = rightEyeOuter.x - leftEyeOuter.x;
+          const dy = rightEyeOuter.y - leftEyeOuter.y;
+          telemetry.faceScale = Math.hypot(dx, dy);
+          // Espejo horizontal para que inclinar cabeza a tu derecha refleje naturalidad
+          telemetry.userRoll = -Math.atan2(dy, Math.max(0.001, Math.abs(dx)));
+        }
 
         // Guardar historial de nariz para detectar asentir / negar
         this.noseHistory.push({ x: nose.x, y: nose.y, t: now });
@@ -165,6 +180,8 @@ export class VisionEngine {
 
         const smile = ((shapes.mouthSmileLeft || 0) + (shapes.mouthSmileRight || 0)) / 2;
         const frown = ((shapes.browDownLeft || 0) + (shapes.browDownRight || 0)) / 2;
+        telemetry.smileScore = smile;
+        telemetry.frownScore = frown;
         const squint = ((shapes.eyeSquintLeft || 0) + (shapes.eyeSquintRight || 0)) / 2;
         const surprise = ((shapes.browInnerUp || 0) + (shapes.jawOpen || 0)) / 2;
         const lookAway =

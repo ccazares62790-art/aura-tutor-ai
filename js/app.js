@@ -8,20 +8,20 @@
  *   nota tus expresiones de duda/sonrisa/ausencia y mantiene una conversación natural por iniciativa propia.
  */
 
-import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=43';
+import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=50';
 import { GEMINI_MEXICAN_VOICES } from './mexicanProsody.js?v=43';
 import { detectHardwareProfile } from './hardwareDetector.js';
-import { HumanBehaviorEngine } from './behaviorEngine.js';
-import { HybridAvatarRenderer } from './hybridRenderer.js';
+import { HumanBehaviorEngine } from './behaviorEngine.js?v=50';
+import { HybridAvatarRenderer } from './hybridRenderer.js?v=50';
 import { Audio2ArkEngine } from './audio2ArkEngine.js';
 import { NeuralTtsEngine } from './neuralTtsEngine.js?v=43';
 import { WhiteboardEngine } from './whiteboardEngine.js';
 import { CognitiveAnalyticsEngine } from './cognitiveAnalytics.js';
 import { AutonomousVadEngine } from './vadEngine.js';
-import { AutonomousLifeDirector } from './autonomousDirector.js';
-import { VisionEngine } from './visionEngine.js';
+import { AutonomousLifeDirector } from './autonomousDirector.js?v=50';
+import { VisionEngine } from './visionEngine.js?v=50';
 import { VoiceEngine } from './voiceEngine.js?v=43';
-import { TutorBrain } from './tutorBrain.js?v=43';
+import { TutorBrain } from './tutorBrain.js?v=50';
 
 const SETTINGS_KEY = 'aura_tutor_settings_v5';
 
@@ -37,9 +37,16 @@ function loadSettings() {
       merged.voiceUpgradedV43 = true;
       saveSettings(merged);
     }
+    if (!saved.motionUpgradedV50) {
+      if (!saved.visualMode || saved.visualMode === 'living-25d' || saved.visualMode === 'video-lipsync') {
+        merged.visualMode = 'auto';
+      }
+      merged.motionUpgradedV50 = true;
+      saveSettings(merged);
+    }
     return merged;
   } catch {
-    return { ...DEFAULT_TUTOR_SETTINGS, showMirror: true, voiceUpgradedV43: true };
+    return { ...DEFAULT_TUTOR_SETTINGS, showMirror: true, voiceUpgradedV43: true, motionUpgradedV50: true };
   }
 }
 
@@ -176,7 +183,7 @@ class AutonomousSofiaApp {
 
     const initialVisualMode =
       this.settings.visualMode === 'auto'
-        ? this.hardware.recommendedRenderer
+        ? 'living-studio'
         : this.settings.visualMode;
     await this.renderer.init(initialVisualMode);
 
@@ -192,6 +199,8 @@ class AutonomousSofiaApp {
         if (partial) {
           this._setPresenceState('listening', 'te escucha');
           this._showCinemaSubtitle(`“${partial}”`, 2500);
+          // Backchanneling humano: micro-asentimiento discreto mientras hablas
+          this.behavior.notifyUserSpeakingPulse();
         }
       },
       onListeningChange: (active) => {
@@ -226,6 +235,7 @@ class AutonomousSofiaApp {
       onSpeechStart: () => {
         if (!this.entered) return;
         this.director.markHumanActivity();
+        this.behavior.notifyUserSpeakingPulse();
         if (this.isSpeakingAny()) {
           // Interrupción humana natural: calla al instante cuando empiezas a hablar
           this.stopAllSpeech();
@@ -298,9 +308,8 @@ class AutonomousSofiaApp {
     this.$.entryVeil?.classList.add('fade-out');
     setTimeout(() => this.$.entryVeil?.classList.add('hidden'), 550);
 
-    // Garantizar reproducción de video real en iOS/Android
-    this.$.neuralVideo?.play?.().catch(() => {});
-    document.getElementById('neuralVideoSpeak')?.play?.().catch(() => {});
+    // Garantizar reproducción de video real en iOS/Android (si el usuario activa modo Video Real)
+    this.renderer.ensureVideoPlayback();
 
     this._setPresenceState('listening', 'presente');
 
@@ -424,22 +433,21 @@ class AutonomousSofiaApp {
     this.director.ingestPresence(t);
     this._renderAnalyticsMini();
 
-    if (t.faceDetected) {
-      this.behavior.setStudentPosition(t.faceX, t.faceY);
-      if (!this.isSpeakingAny() && !this.isBusy) {
-        if (t.emotion === 'happy') this.behavior.setEmotion('celebrate');
-        else if (t.emotion === 'confused') this.behavior.setEmotion('curious');
-        else this.behavior.setEmotion(this.voice.isListening ? 'listening' : 'warm');
-      }
+    // Alimentar al Motor de Kinesia Social Recíproca (seguimiento ocular, zona muerta, espejo sutil)
+    this.behavior.ingestVision(t);
+
+    if (t.faceDetected && !this.isSpeakingAny() && !this.isBusy) {
+      if (t.emotion === 'happy') this.behavior.setEmotion('warm');
+      else if (t.emotion === 'confused') this.behavior.setEmotion('empathy');
+      else this.behavior.setEmotion(this.voice.isListening ? 'listening' : 'warm');
     }
   }
 
   _handleStudentGesture(ev) {
     this.analytics.ingestGesture(ev.type);
     this._renderAnalyticsMini();
-    if (ev.type === 'nod') {
-      this.behavior.triggerNod(0.95);
-    }
+    // Reacción no verbal orgánica con latencia humana (380–650 ms)
+    this.behavior.ingestUserGesture(ev.type);
     this.director.ingestGesture(ev);
   }
 
@@ -729,15 +737,12 @@ class AutonomousSofiaApp {
       this._syncSettingsUI();
 
       if (prevVisual !== this.settings.visualMode) {
-        if (this.settings.visualMode === 'living-25d') {
-          this.renderer.setMode('living-25d');
-        } else if (this.settings.visualMode === 'video-lipsync') {
-          this.renderer.attachDualVideoLoops('./assets/tutor/loop_idle.mp4', './assets/tutor/loop_speaking.mp4');
-          this.renderer.setMode('video-lipsync');
-        } else if (this.settings.visualMode === 'lam-3dgs') {
+        if (this.settings.visualMode === 'lam-3dgs') {
           await this.renderer.enableLam3DGS('./assets/tutor/tutor_3dgs.zip');
+        } else if (this.settings.visualMode === 'neural-video') {
+          this.renderer.setMode('neural-video');
         } else {
-          this.renderer.attachDualVideoLoops('./assets/tutor/loop_idle.mp4', './assets/tutor/loop_speaking.mp4');
+          this.renderer.setMode('living-studio');
         }
       }
     };

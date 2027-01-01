@@ -13,7 +13,7 @@
  *    - Si te alejas de la cámara >12s → entra en reposo tranquilo hasta que vuelvas.
  */
 
-import { REGIONAL_MODISMOS } from './config.js';
+import { REGIONAL_MODISMOS } from './config.js?v=50';
 
 export class AutonomousLifeDirector {
   constructor({ onProactiveSpeak, onAutonomousState, getContext }) {
