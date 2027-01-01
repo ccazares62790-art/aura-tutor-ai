@@ -1,32 +1,35 @@
-# Sofía — Tutora Humana Digital IA Híbrida (100% Gratis / $0)
+# Sofía — Tutora Humana Digital IA Gen 3 (100% Gratis / $0)
 
-Aplicación web futurista de **Tutoría Humana Digital con IA** con **arquitectura híbrida universal**: funciona en **cualquier navegador y GPU** con **$0 de costo de uso**, comportamientos biomecánicos reales de **52 canales ARKit** y edición directa en la web desde un repositorio compartido de GitHub.
+Aplicación web futurista de **Tutoría Humana Digital con IA** optimizada para **iPhone, iPad y PC Windows**, con **$0 de costo de uso**, arquitectura híbrida multimodal y edición directa en la web desde este repositorio compartido.
 
-## Arquitectura Híbrida Universal ($0)
-La app detecta automáticamente la GPU y capacidades del navegador (`js/hardwareDetector.js`) y alimenta con un mismo **Sistema Nervioso Biomecánico de 52 canales ARKit** (`js/behaviorEngine.js`) a **3 motores visuales intercambiables** con *fallback* automático estable:
-
-1. **Opción A — 3D Gaussian Splatting en Navegador (`LAM_WebRender` + `onnxruntime-web` / `wav2arkit_cpu`):**
-   * Convierte una sola vez nuestra foto maestra `assets/tutor/tutor_master.jpg` en `assets/tutor/tutor_3dgs.zip` gratis usando el notebook incluido [`pipeline-3d-liveportrait/generar_avatar_lam_gratis.ipynb`](./pipeline-3d-liveportrait/generar_avatar_lam_gratis.ipynb) o Hugging Face (`aigc3d/LAM`).
-   * Renderiza cabeza, ojos, cuello y hombros en **3D volumétrico fotorrealista** directo en el navegador (WebGL/WebGPU) y acepta modelos neurales `.onnx` (`wav2arkit_cpu.onnx`) en cliente.
-2. **Opción B — Video Neural con Cuerpo y Manos Reales (`OpenAvatarChat` / `LiveTalking` / `MuseTalk 1.5`):**
-   * Si cuentas con una PC con GPU NVIDIA (8GB+ VRAM), conecta tu stream local desde **⚙️ Ajustes** para cuerpo, brazos y manos en video real. Si se desconecta, regresa al modo web sin cortar la clase.
-3. **Retrato Vivo 2.5D Avanzado (Universal — Funciona al instante en todo PC/móvil):**
-   * Usa los **6 frames fotográficos alineados de Nano Banana** (`assets/tutor/`) con máscara ocular difuminada sin bordes para parpadeo sobre cualquier emoción, reflejos corneales dinámicos, respiración continua y **Lip-Sync fonético en español** (`js/spanishLipSync.js`).
-
-## Comportamientos Humanos Reales Integrados
-- **Máquina de Estados Estable (`IDLE / LISTENING / THINKING / SPEAKING`):** Incluye micro-pausa humana de pensamiento (desvío breve de mirada antes de responder), escucha activa con inclinación de cabeza y asentimientos, microsacadas oculares aleatorias cada 0.45–1.35 s, parpadeo asimétrico (con parpadeos dobles) y respiración continua de ~4.2 s.
-- **Visión No Verbal Local ($0, Privada):** **MediaPipe** lee 52 puntos faciales (duda/ceño fruncido, sonrisa, sorpresa, distracción), asentir/negar y gestos de mano (mano levantada para interrumpir, pulgar arriba).
-- **Cerebro IA $0 (3 modos):** Tutor Instantáneo Integrado (0 descargas), **WebLLM** open-source en navegador (WebGPU) y **Ollama** local.
-- **Modismos Regionales:** México, Colombia, Argentina, España y Latino cercano configurables en vivo.
+👉 **App en vivo:** https://ccazares62790-art.github.io/aura-tutor-ai/  
+👉 **Editor web sin instalar nada:** https://github.dev/ccazares62790-art/aura-tutor-ai
 
 ---
 
-## Cómo Probarla Ahora Mismo en Windows (Sin instalar Node ni Python)
-1. Haz clic derecho sobre `iniciar-local.ps1` → **Ejecutar con PowerShell**.
-2. Se abrirá automáticamente `http://localhost:8080` en tu navegador.
-3. Activa **📷 Verme**, **🎙️ Hablar** y abre **⚙️ Ajustes** para ver el diagnóstico real de tu GPU, cargar tu `.zip` de **LAM 3DGS** o `.onnx` de **wav2arkit**, o activar **WebLLM / Ollama**.
+## Capacidades Gen 3 Integradas ($0)
 
-## Cómo Subirla a GitHub y Editarla en Equipo desde la Web ($0)
-1. Crea un repositorio gratis en GitHub y sube toda esta carpeta (`aura-tutor-ai`).
-2. Activa **Settings → Pages → Deploy from a branch (`main` / `root`)** para tener HTTPS gratis en ~1 minuto.
-3. Abre el repositorio en GitHub y pulsa la tecla `.` para editar todo desde el navegador con **GitHub.dev**.
+### A) Voz Neuronal Real ($0 — `js/neuralTtsEngine.js` + `js/voiceEngine.js`)
+- **Kokoro-82M v1.0 ONNX en el Navegador (`ef_dora`):** Voz femenina neuronal real en español corriendo 100% en tu dispositivo (WebGPU/WASM) sin servidores pagos. Su onda acústica real alimenta directamente el *Lip-Sync* de Sofía.
+- **Servidor TTS Local Opcional:** Compatible con APIs locales `/v1/audio/speech` (Kokoro-FastAPI / Piper).
+- **Motor Prosódico por Cláusulas:** Fraseo natural con variación dinámica de entonación (`?`, `!`, `...`) y pausas respiratorias reales de 210–300 ms.
+
+### B) Movimiento Real y Labios Sincronizados al Fonema/FFT (`js/hybridRenderer.js` + `js/behaviorEngine.js`)
+- **Video Real LivePortrait + Lip-Sync WebGL en GPU:** Combina nuestros videos reales de movimiento humano (`assets/tutor/loop_idle.mp4` y `loop_speaking.mp4`, fondo 100% fijo) con deformación labial y mandibular en tiempo real sincronizada a los **52 canales ARKit**, formantes de audio FFT (`js/audio2ArkEngine.js`) y fonemas en español (`js/spanishLipSync.js`).
+- **Comparador en Vivo en 1 Toque:** Alterna entre **👄 Video+Labios**, **🎬 Video Puro**, **✨ Rig Anatómico WebGL** y **3D Gaussian Splatting (`LAM` `.zip`) + `wav2arkit_cpu.onnx`**.
+
+### C) Pizarra Visual Interactiva + Escáner Multimodal de Cuadernos (`js/whiteboardEngine.js`)
+- **📋 Pizarra Touch / Apple Pencil / Mouse:** Dibuja ecuaciones, esquemas o notas y pulsa **✨ Revisar** para que Sofía analice tu dibujo y te explique hablando.
+- **Tarjetas de Estudio Automáticas:** Cuando Sofía explica una fórmula, frase en inglés o código (`[[PIZARRA: ...]]`), la anota automáticamente como tarjeta limpia en la Pizarra.
+- **📸 Escáner de Ejercicios y Cuadernos:** Toma foto directo con tu cámara o sube una imagen desde tu galería para revisión paso a paso.
+
+### Inteligencia Cognitiva y Llamada Viva ($0)
+- **📞 Llamada Viva Full-Duplex:** 1 toque para conversar continuamente manos libres (hablas → responde → vuelve a escucharte automáticamente, con interrupción instantánea si hablas o levantas la mano).
+- **Analítica Cognitiva Multimodal (`js/cognitiveAnalytics.js`):** Fusiona tus 52 puntos faciales de **MediaPipe** (100% privado en tu dispositivo) + gestos + respuestas para medir **Atención (%)**, **Comprensión (%)** y adaptar la **Estrategia Pedagógica** en tiempo real.
+- **5 Cerebros IA Gratuitos (`js/tutorBrain.js`):** **Gemini 2.5 Flash Gratis**, **Groq Llama 3.3 + Vision Gratis**, **WebLLM (WebGPU)**, **Ollama Local** y **Tutor Socrático Integrado**, con 5 paquetes de modismos regionales (México, Colombia, Argentina, España y Latino cercano).
+
+---
+
+## Notebooks Gratuitos Incluidos (GPU T4 en Google Colab — $0)
+- **Videos reales con LivePortrait:** [`pipeline-3d-liveportrait/generar_videos_liveportrait_gratis.ipynb`](./pipeline-3d-liveportrait/generar_videos_liveportrait_gratis.ipynb)
+- **Avatar 3D Volumétrico LAM (`.zip`):** [`pipeline-3d-liveportrait/generar_avatar_lam_gratis.ipynb`](./pipeline-3d-liveportrait/generar_avatar_lam_gratis.ipynb)
