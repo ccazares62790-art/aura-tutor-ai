@@ -238,6 +238,6 @@ export class TutorBrain {
       latino: '¡Me encanta que traigas ese tema!',
     }[region.id] || '¡Muy buena pregunta!';
 
-    return `[speaking] ${opener}${name} Sobre "${userMessage.slice(0, 75)}", lo mejor para dominarlo de verdad es aterrizarlo a un caso concreto. Cuéntame qué sabes ya de esto con tus propias palabras y desde ahí lo construimos juntos. (Tip: en Ajustes puedes activar **WebLLM** u **Ollama** 100% gratis para conversaciones abiertas profundas).`;
+    return `[speaking] ${opener}${name} Sobre "${userMessage.slice(0, 75)}", lo mejor para dominarlo de verdad es aterrizarlo a un caso concreto. Cuéntame qué sabes ya de esto con tus propias palabras y desde ahí lo construimos juntos. (Tip: en Ajustes puedes activar WebLLM u Ollama gratis para charlas abiertas más profundas).`;
   }
 }

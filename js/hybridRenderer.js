@@ -82,11 +82,12 @@ const FRAGMENT_SHADER_SRC = `
 
     if (viewAspect > imgAspect) {
       float scaleY = imgAspect / viewAspect;
-      // Priorizar encuadre superior (y=0.05..0.85) para nunca cortar cabeza ni rostro
-      uv.y = uv.y * scaleY + (1.0 - scaleY) * 0.16;
+      // Encuadre centrado en rostro y hombros para iPhone, iPad y PC sin cortar cabeza
+      uv.y = uv.y * scaleY + (1.0 - scaleY) * 0.14;
     } else {
       float scaleX = viewAspect / imgAspect;
-      uv.x = uv.x * scaleX + (1.0 - scaleX) * 0.5;
+      // Centrar exactamente en el eje horizontal del rostro (0.49)
+      uv.x = uv.x * scaleX + (1.0 - scaleX) * 0.49;
     }
 
     vec2 baseUv = clamp(uv, 0.001, 0.999);
