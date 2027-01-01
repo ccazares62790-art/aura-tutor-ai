@@ -98,7 +98,7 @@ export class TutorBrain {
     return { emotion, text: cleanRaw };
   }
 
-  async ask(userMessage, nonVerbalContext = '', analyticsContext = '') {
+  async ask(userMessage, nonVerbalContext = '', analyticsContext = '', imageAttachment = null) {
     this.history.push({ role: 'user', content: userMessage, ts: Date.now() });
     this._saveHistory();
 
@@ -108,20 +108,20 @@ export class TutorBrain {
 
     try {
       if (engine === 'gemini-free') {
-        rawReply = await this._askGeminiFree(combinedContext);
+        rawReply = await this._askGeminiFree(combinedContext, imageAttachment);
       } else if (engine === 'groq-free') {
-        rawReply = await this._askGroqFree(combinedContext);
+        rawReply = await this._askGroqFree(combinedContext, imageAttachment);
       } else if (engine === 'ollama') {
-        rawReply = await this._askOllama(combinedContext);
+        rawReply = await this._askOllama(combinedContext, imageAttachment);
       } else if (engine === 'webllm') {
         rawReply = await this._askWebLLM(combinedContext);
       } else {
-        rawReply = this._askSmartOffline(userMessage, nonVerbalContext, analyticsContext);
+        rawReply = this._askSmartOffline(userMessage, nonVerbalContext, analyticsContext, imageAttachment);
       }
     } catch (err) {
       console.warn('[TutorBrain] Fallback seguro al motor offline:', err);
       this.onEngineProgress(`Aviso del motor: ${err.message}`);
-      rawReply = this._askSmartOffline(userMessage, nonVerbalContext, analyticsContext);
+      rawReply = this._askSmartOffline(userMessage, nonVerbalContext, analyticsContext, imageAttachment);
     }
 
     const parsed = this.parseEmotionTag(rawReply);
@@ -136,7 +136,7 @@ export class TutorBrain {
     return parsed;
   }
 
-  async _askGeminiFree(combinedContext) {
+  async _askGeminiFree(combinedContext, imageAttachment = null) {
     const apiKey = (this.settings.geminiApiKey || '').trim();
     if (!apiKey) {
       throw new Error('Falta tu clave gratuita de Google AI Studio en Ajustes (se obtiene gratis en aistudio.google.com).');
@@ -144,10 +144,22 @@ export class TutorBrain {
     const model = this.settings.geminiModel || 'gemini-2.5-flash';
     const systemPrompt = buildTutorSystemPrompt(this.settings, combinedContext);
 
-    const contents = this.history.slice(-14).map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    }));
+    const recent = this.history.slice(-14);
+    const contents = recent.map((m, idx) => {
+      const parts = [{ text: m.content }];
+      if (imageAttachment && idx === recent.length - 1 && m.role === 'user') {
+        parts.push({
+          inlineData: {
+            mimeType: imageAttachment.mimeType || 'image/jpeg',
+            data: imageAttachment.base64,
+          },
+        });
+      }
+      return {
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts,
+      };
+    });
 
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -157,7 +169,7 @@ export class TutorBrain {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents,
-          generationConfig: { temperature: 0.78, maxOutputTokens: 280 },
+          generationConfig: { temperature: 0.78, maxOutputTokens: 360 },
         }),
       }
     );
@@ -170,16 +182,35 @@ export class TutorBrain {
     return data.candidates?.[0]?.content?.parts?.[0]?.text || '[warm] ¡Qué interesante! Cuéntame un poco más.';
   }
 
-  async _askGroqFree(combinedContext) {
+  async _askGroqFree(combinedContext, imageAttachment = null) {
     const apiKey = (this.settings.groqApiKey || '').trim();
     if (!apiKey) {
       throw new Error('Falta tu clave gratuita de Groq en Ajustes (console.groq.com).');
     }
     const systemPrompt = buildTutorSystemPrompt(this.settings, combinedContext);
+    const recent = this.history.slice(-14);
     const messages = [
       { role: 'system', content: systemPrompt },
-      ...this.history.slice(-14).map((m) => ({ role: m.role, content: m.content })),
+      ...recent.map((m, idx) => {
+        if (imageAttachment && idx === recent.length - 1 && m.role === 'user') {
+          return {
+            role: 'user',
+            content: [
+              { type: 'text', text: m.content },
+              {
+                type: 'image_url',
+                image_url: { url: `data:${imageAttachment.mimeType || 'image/jpeg'};base64,${imageAttachment.base64}` },
+              },
+            ],
+          };
+        }
+        return { role: m.role, content: m.content };
+      }),
     ];
+
+    const modelToUse = imageAttachment
+      ? this.settings.groqVisionModel || 'meta-llama/llama-4-scout-17b-16e-instruct'
+      : this.settings.groqModel || 'llama-3.3-70b-versatile';
 
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -188,10 +219,10 @@ export class TutorBrain {
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: this.settings.groqModel || 'llama-3.3-70b-versatile',
+        model: modelToUse,
         messages,
         temperature: 0.75,
-        max_tokens: 260,
+        max_tokens: 320,
       }),
     });
 
@@ -202,13 +233,20 @@ export class TutorBrain {
     return data.choices?.[0]?.message?.content || '[warm] ¡Buen punto! Vamos a profundizar en eso.';
   }
 
-  async _askOllama(combinedContext) {
+  async _askOllama(combinedContext, imageAttachment = null) {
     const baseUrl = (this.settings.ollamaUrl || 'http://localhost:11434').replace(/\/$/, '');
     const systemPrompt = buildTutorSystemPrompt(this.settings, combinedContext);
 
+    const recent = this.history.slice(-12);
     const messages = [
       { role: 'system', content: systemPrompt },
-      ...this.history.slice(-12).map((m) => ({ role: m.role, content: m.content })),
+      ...recent.map((m, idx) => {
+        const obj = { role: m.role, content: m.content };
+        if (imageAttachment && idx === recent.length - 1 && m.role === 'user') {
+          obj.images = [imageAttachment.base64];
+        }
+        return obj;
+      }),
     ];
 
     const res = await fetch(`${baseUrl}/api/chat`, {
@@ -246,11 +284,15 @@ export class TutorBrain {
     return completion.choices?.[0]?.message?.content || '[warm] ¡Qué buena pregunta! Vamos paso a paso.';
   }
 
-  _askSmartOffline(userMessage, nonVerbalContext, analyticsContext) {
+  _askSmartOffline(userMessage, nonVerbalContext, analyticsContext, imageAttachment = null) {
     const msg = userMessage.toLowerCase().trim();
     const region = REGIONAL_MODISMOS[this.settings.region] || REGIONAL_MODISMOS.mexico;
     const subject = SUBJECT_PRESETS[this.settings.subject] || SUBJECT_PRESETS.general;
     const name = this.settings.studentName ? `, ${this.settings.studentName}` : '';
+
+    if (imageAttachment) {
+      return `[curious] ¡Recibí tu imagen${name}! Para que pueda leer ecuaciones, apuntes de cuaderno o dibujos en detalle con visión real gratis, abre Ajustes y activa Gemini 2.5 Flash Gratis (solo pegas tu clave gratuita de aistudio.google.com y listo). [[PIZARRA: Cómo activar Visión de Cuadernos ($0) | 1. Entra a aistudio.google.com/apikey (gratis, sin tarjeta) ; 2. Pega tu clave en Ajustes → Gemini 2.5 Flash Gratis ; 3. Vuelve a tomar la foto de tu ejercicio o pizarra]]`;
+    }
 
     // 1. Detección inteligente de nombre (incluso si el usuario solo escribe su nombre propio como "Ernesto")
     const explicitName = userMessage.match(/(?:me llamo|soy|mi nombre es)\s+([A-ZÁÉÍÓÚÑa-záéíóúñ]{2,20})/i);
@@ -297,15 +339,15 @@ export class TutorBrain {
     }
 
     if (/(inglés|ingles|english|pronunciación|verbo|frases)/i.test(msg)) {
-      return `[speaking] ¡Va que va, practiquemos inglés natural! Imagina que quieres pedir un café con buena vibra. Repite en voz alta: "Hi! Could I get an iced latte, please?" Cuando lo digas, dime cómo te sentiste y subimos un nivel.`;
+      return `[speaking] ¡Va que va, practiquemos inglés natural! Imagina que llegas a una cafetería y quieres pedir algo con buena vibra. Te lo anoté en la Pizarra: repite en voz alta "Hi! Could I get an iced latte, please?" y dime cómo te sentiste. [[PIZARRA: Inglés en Cafetería | Frase natural: "Hi! Could I get an iced latte, please?" ; Pronunciación: "Jai, cud ai guet an aist late, plis" ; Tip: "Could I get..." suena mucho más natural que "Give me"]]`;
     }
 
     if (/(código|codigo|programar|javascript|python|html|ia|inteligencia artificial|app)/i.test(msg)) {
-      return `[speaking] ¡Gran tema${name}! Piensa en cualquier programa como una cocina: los datos son los ingredientes, las funciones son las recetas y la interfaz es el platillo servido. ¿Qué parte exacta quieres construir o entender primero?`;
+      return `[speaking] ¡Gran tema${name}! Piensa en cualquier programa como una cocina: los datos son los ingredientes, las funciones son las recetas y la interfaz es el platillo servido. Te dejé el esquema en la Pizarra, ¿por qué parte quieres empezar? [[PIZARRA: Lógica de Programación | Datos = Ingredientes (variables) ; Funciones = Recetas paso a paso ; Interfaz = Platillo servido al usuario]]`;
     }
 
     if (/(matemática|matematica|álgebra|algebra|ecuación|ecuacion|fracción|cálculo|calculo|números)/i.test(msg)) {
-      return `[curious] Las matemáticas se vuelven intuitivas cuando las ves como una balanza en equilibrio. Cuéntame el problema concreto que tienes enfrente y lo resolvemos paso a paso sin saltarnos nada.`;
+      return `[curious] Las matemáticas se vuelven intuitivas cuando las ves como una balanza en equilibrio. Dibuja tu ejercicio en la pestaña Pizarra o tómale foto con el botón 📸 y lo resolvemos paso a paso juntos. [[PIZARRA: Regla de Oro en Ecuaciones | Una ecuación es una balanza: lo que haces a la izquierda, hazlo a la derecha ; Ejemplo: 2x + 4 = 10 → resta 4 en ambos lados → 2x = 6 → x = 3]]`;
     }
 
     // 4. Respuesta socrática natural adaptada al perfil y avisando suavemente cómo activar LLM real gratis

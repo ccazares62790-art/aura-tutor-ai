@@ -116,9 +116,13 @@ export const DEFAULT_TUTOR_SETTINGS = {
   geminiModel: 'gemini-2.5-flash',
   groqApiKey: '',
   groqModel: 'llama-3.3-70b-versatile',
+  groqVisionModel: 'meta-llama/llama-4-scout-17b-16e-instruct',
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: 'qwen2.5:3b',
   webllmModel: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
+  ttsEngine: 'browser-prosodic', // 'browser-prosodic' | 'kokoro-web' | 'local-tts'
+  kokoroVoice: 'ef_dora',
+  localTtsUrl: 'http://localhost:8880/v1/audio/speech',
   proactiveVision: true,
   showBioHud: true,
   autoSpeak: true,
@@ -141,6 +145,8 @@ export function buildTutorSystemPrompt(settings, nonVerbalContext = '') {
     '- Usa preguntas cortas de verificación al final cuando enseñes algo nuevo.',
     '- Si recibes señales no verbales (gestos, cara de confusión, sonrisa, mano levantada), incorpóralas con naturalidad humana sin sonar como un robot leyendo sensores.',
     '- Inicia SIEMPRE tu respuesta con una sola etiqueta de emoción entre corchetes elegida de: [listening], [warm], [speaking], [curious], [celebrate]. Ejemplo: "[warm] ¡Qué buena pregunta! Mira..."',
+    '- Cuando enseñes una fórmula, regla, frase en inglés, código o pasos clave, puedes agregar AL FINAL una tarjeta visual para la pizarra usando exactamente este formato: [[PIZARRA: Título breve | Paso o punto 1 ; Paso o punto 2 ; Ejemplo práctico]] (lo hablado va antes, sin leer los corchetes).',
+    '- Si el estudiante envía una foto de su cuaderno, ejercicio o dibujo de pizarra, descríbele brevemente qué ves, valida lo que hizo bien y guíalo con cariño en cualquier corrección.',
     nonVerbalContext ? `Contexto visual actual del estudiante por cámara: ${nonVerbalContext}` : '',
   ]
     .filter(Boolean)

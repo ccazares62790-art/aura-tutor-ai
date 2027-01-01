@@ -86,8 +86,9 @@ export class HumanBehaviorEngine {
     // Pausa de pensamiento (desvío breve de mirada al elaborar una respuesta)
     this.thinkingGazeOffset = { x: 0, y: 0 };
 
-    // Lip-Sync fonético español
+    // Lip-Sync fonético español + soporte de formantes acústicos reales (Audio2ArkEngine)
     this.lipSync = new SpanishLipSyncTimeline();
+    this.audio2Ark = null;
     this.speechStress = 0;
 
     this.startTime = performance.now();
@@ -130,6 +131,10 @@ export class HumanBehaviorEngine {
     if (this.blink.phase === 'idle') {
       this.blink.phase = 'closing';
     }
+  }
+
+  attachAudioAnalyzer(audio2ArkEngine) {
+    this.audio2Ark = audio2ArkEngine;
   }
 
   prepareSpeech(text, rate = 1.0) {
@@ -222,10 +227,23 @@ export class HumanBehaviorEngine {
     this.headPose.pitch += (targetPitch - this.headPose.pitch) * headLerp;
     this.headPose.roll += (targetRoll - this.headPose.roll) * headLerp;
 
-    // 5. Mezclador de 52 canales ARKit (Emoción + Lip-Sync Fonético + Parpadeo + Mirada)
+    // 5. Mezclador de 52 canales ARKit (Emoción + Audio Acústico FFT Real + Fonemas Español + Parpadeo)
     this.speechStress = Math.max(0, this.speechStress - dt * 3.2);
     const emoTargets = EMOTION_TARGETS[this.emotion] || EMOTION_TARGETS.warm;
-    const viseme = this.state === 'SPEAKING' ? this.lipSync.sample(now) : null;
+    const acousticViseme = this.audio2Ark ? this.audio2Ark.sampleAudioFormants() : null;
+    const phoneticViseme = this.state === 'SPEAKING' ? this.lipSync.sample(now) : null;
+    const viseme = acousticViseme
+      ? {
+          // Fusión de alta precisión: onda acústica real (Kokoro/TTS) + forma fonética de vocales/consonantes
+          jawOpen: Math.max(acousticViseme.jawOpen, (phoneticViseme?.jawOpen || 0) * 0.55),
+          mouthFunnel: Math.max(acousticViseme.mouthFunnel, (phoneticViseme?.mouthFunnel || 0) * 0.65),
+          mouthPucker: Math.max(acousticViseme.mouthPucker, (phoneticViseme?.mouthPucker || 0) * 0.65),
+          mouthSmile: Math.max(acousticViseme.mouthSmile, (phoneticViseme?.mouthSmile || 0) * 0.5),
+          mouthClose: acousticViseme.mouthClose > 0.3 ? acousticViseme.mouthClose : (phoneticViseme?.mouthClose || 0) * 0.7,
+          mouthUpperUp: acousticViseme.mouthUpperUp,
+          stress: acousticViseme.stress,
+        }
+      : phoneticViseme;
 
     const smooth = Math.min(1, dt * 11.5);
     const mouthSmooth = Math.min(1, dt * 20.0);

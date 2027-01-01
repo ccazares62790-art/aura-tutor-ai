@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Sofía — Tutora Humana Digital IA Gen 2 ($0)</title>
+    <title>Sofía — Tutora Humana Digital IA Gen 3 ($0)</title>
     <link rel="stylesheet" href="./css/styles.css" />
   </head>
   <body>
     <div class="app-shell">
-      <!-- Escenario Visual Híbrido (Video Real LivePortrait / LAM 3DGS / Rig Anatómico WebGL) -->
+      <!-- Escenario Visual Híbrido Gen 3 (Video Real + Labios WebGL / LAM 3DGS / Rig Anatómico) -->
       <main class="stage">
         <canvas id="avatarCanvas" aria-label="Rostro vivo interactivo de la Tutora"></canvas>
         <div id="lamContainer" class="lam-stage hidden" aria-label="Avatar 3D Gaussian Splatting LAM"></div>
@@ -61,7 +61,7 @@
           </div>
         </section>
 
-        <!-- Notificación discreta de gestos (abajo sobre controles) -->
+        <!-- Notificación discreta de gestos -->
         <div id="gestureToast" class="gesture-toast" role="status" aria-live="polite"></div>
 
         <!-- Cámara PiP del estudiante (100% local y privada) -->
@@ -73,7 +73,7 @@
         <!-- Subtítulos en escritorio -->
         <div id="interimSubtitle" class="subtitle-box" aria-live="polite"></div>
 
-        <!-- Barra inferior estilo videollamada: Llamada Viva + Cámara + Mic + Ajustes -->
+        <!-- Barra inferior estilo videollamada -->
         <nav class="stage-controls" aria-label="Controles de sesión">
           <button id="btnCall" class="ctrl-btn ctrl-call" type="button" title="Iniciar llamada continua manos libres">
             📞 <span>Llamar</span>
@@ -84,18 +84,20 @@
           <button id="btnMic" class="ctrl-btn" type="button" title="Hablar un turno">
             🎙️ <span>Hablar</span>
           </button>
-          <button id="btnSettings" class="ctrl-btn" type="button" title="Configurar IA gratis, modismos y motor visual">
+          <button id="btnSettings" class="ctrl-btn" type="button" title="Configurar Voz Neuronal, IA gratis y motor visual">
             ⚙️ <span>Ajustes</span>
           </button>
         </nav>
       </main>
 
-      <!-- Panel Lateral Analítico y Conversacional -->
+      <!-- Panel Lateral Analítico, Conversacional y Pizarra Interactiva -->
       <aside class="side-panel">
         <div class="side-header">
-          <div>
-            <h2>Sesión de Tutoría</h2>
-            <small>Analítica cognitiva en vivo + Prosodia humana</small>
+          <div class="side-tabs" role="tablist">
+            <button id="tabChat" class="tab-btn active" type="button" role="tab">💬 Chat</button>
+            <button id="tabBoard" class="tab-btn" type="button" role="tab">
+              📋 Pizarra <span id="boardBadge" class="tab-dot hidden"></span>
+            </button>
           </div>
           <button id="btnClearChat" class="icon-btn" type="button" title="Reiniciar sesión">
             Limpiar
@@ -109,51 +111,109 @@
           <span class="an-item an-strat">🎯 <strong id="metricStrategy">Guía socrática</strong></span>
         </div>
 
-        <div class="expr-bar">
-          <span>Comparador y gestos</span>
-          <button class="expr-chip" type="button" data-mode="neural-video">🎬 Video Real</button>
-          <button class="expr-chip" type="button" data-mode="living-25d">✨ Rig WebGL</button>
-          <button class="expr-chip" type="button" data-expr="warm">😊 Cálida</button>
-          <button class="expr-chip" type="button" data-expr="listening">👂 Escuchando</button>
-          <button class="expr-chip" type="button" data-expr="thinking">💭 Pensando</button>
-          <button class="expr-chip" type="button" data-expr="curious">🤔 Empática</button>
-          <button class="expr-chip" type="button" data-expr="celebrate">✨ ¡Genial!</button>
-          <button class="expr-chip" type="button" data-expr="blink">👁️ Parpadear</button>
-          <button class="expr-chip" type="button" data-expr="nod">🙂 Asentir</button>
-        </div>
-
         <div id="engineProgress" class="engine-banner hidden"></div>
 
-        <section id="chatMessages" class="chat-messages" aria-label="Historial de conversación"></section>
+        <!-- Vista 1: Chat + Comparador de Motores + Escáner de Ejercicios -->
+        <div id="panelChatView" class="panel-view">
+          <div class="expr-bar">
+            <button class="expr-chip" type="button" data-mode="video-lipsync">👄 Video+Labios</button>
+            <button class="expr-chip" type="button" data-mode="neural-video">🎬 Video Puro</button>
+            <button class="expr-chip" type="button" data-mode="living-25d">✨ Rig WebGL</button>
+            <button class="expr-chip" type="button" data-expr="warm">😊 Cálida</button>
+            <button class="expr-chip" type="button" data-expr="curious">🤔 Empática</button>
+            <button class="expr-chip" type="button" data-expr="celebrate">✨ ¡Genial!</button>
+          </div>
 
-        <form id="textForm" class="chat-form">
-          <input
-            id="textInput"
-            type="text"
-            placeholder="Escribe o toca 📞 Llamar..."
-            autocomplete="off"
-          />
-          <button class="send-btn" type="submit">Enviar</button>
-        </form>
+          <section id="chatMessages" class="chat-messages" aria-label="Historial de conversación"></section>
+
+          <form id="textForm" class="chat-form">
+            <button id="btnScanPhoto" class="photo-btn" type="button" title="Tomar o subir foto de cuaderno/ejercicio">
+              📸
+            </button>
+            <input id="inputExercisePhoto" type="file" accept="image/*" capture="environment" class="hidden" />
+            <input
+              id="textInput"
+              type="text"
+              placeholder="Escribe, 📸 foto o 📞 Llamar..."
+              autocomplete="off"
+            />
+            <button class="send-btn" type="submit">Enviar</button>
+          </form>
+        </div>
+
+        <!-- Vista 2: Pizarra Interactiva Touch (Tarjetas Didácticas + Dibujo Libre) -->
+        <div id="panelBoardView" class="panel-view wb-view hidden">
+          <div class="wb-toolbar">
+            <div class="wb-colors">
+              <button class="color-dot active" type="button" data-wb-color="#f7f8fb" style="background:#f7f8fb" aria-label="Blanco"></button>
+              <button class="color-dot" type="button" data-wb-color="#ff7fa3" style="background:#ff7fa3" aria-label="Rosa"></button>
+              <button class="color-dot" type="button" data-wb-color="#6be6c1" style="background:#6be6c1" aria-label="Menta"></button>
+              <button class="color-dot" type="button" data-wb-color="#ffd166" style="background:#ffd166" aria-label="Amarillo"></button>
+            </div>
+            <div class="wb-actions">
+              <button id="btnWbEraser" class="icon-btn" type="button">Borrador</button>
+              <button id="btnWbClear" class="icon-btn" type="button">Borrar</button>
+              <button id="btnWbSend" class="wb-send-btn" type="button">✨ Revisar</button>
+            </div>
+          </div>
+
+          <div class="wb-canvas-wrap">
+            <canvas id="whiteboardCanvas"></canvas>
+            <span class="wb-hint">Dibuja aquí con tu dedo, Apple Pencil o mouse</span>
+          </div>
+
+          <div id="wbCards" class="wb-cards">
+            <div class="wb-empty">Aquí aparecerán las tarjetas de estudio, fórmulas y ejemplos clave que Sofía anote para ti.</div>
+          </div>
+        </div>
       </aside>
     </div>
 
-    <!-- Modal de Configuración Gen 2 -->
+    <!-- Modal de Configuración Gen 3 -->
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Configuración de la Tutora">
       <div class="modal-card">
         <div class="modal-header">
-          <h3>Configuración Inteligente ($0)</h3>
+          <h3>Configuración Gen 3 ($0)</h3>
           <button id="btnCloseSettings" class="icon-btn" type="button">Cerrar ✕</button>
         </div>
 
         <div id="hwReportBox" class="helper-box">Detectando GPU y capacidades...</div>
 
+        <!-- A) Voz Neuronal Real ($0) -->
         <div class="field-group">
-          <label for="selectEngine">Cerebro de IA (todos gratuitos — $0)</label>
+          <label for="selectTtsEngine">A) Motor de Voz Humana ($0)</label>
+          <select id="selectTtsEngine">
+            <option value="browser-prosodic">Voz Prosódica Instantánea (0 descargas, $0)</option>
+            <option value="kokoro-web">🎙️ Voz Neuronal Kokoro-82M Español (ef_dora en navegador, $0)</option>
+            <option value="local-tts">Servidor TTS Neuronal Local (Kokoro-FastAPI / Piper, $0)</option>
+          </select>
+        </div>
+
+        <div id="kokoroFields" class="tool-section hidden">
+          <div class="helper-box">
+            <strong>Kokoro-82M Neural ($0):</strong> Voz femenina real en español (<code>ef_dora</code>) corriendo 100% en tu navegador vía ONNX. Su onda acústica real alimenta directamente el Lip-Sync de Sofía.
+          </div>
+          <button id="btnLoadKokoro" class="primary-action" type="button">
+            Descargar / Activar Voz Neuronal Kokoro ($0)
+          </button>
+        </div>
+
+        <div id="localTtsFields" class="tool-section hidden">
+          <div class="field-group">
+            <label for="inputLocalTtsUrl">URL de API TTS Local (/v1/audio/speech)</label>
+            <input id="inputLocalTtsUrl" type="text" placeholder="http://localhost:8880/v1/audio/speech" />
+          </div>
+        </div>
+
+        <hr class="modal-sep" />
+
+        <!-- Cerebro Multimodal ($0) -->
+        <div class="field-group">
+          <label for="selectEngine">Cerebro Multimodal IA + Visión de Cuadernos ($0)</label>
           <select id="selectEngine">
             <option value="smart-offline">Tutor Socrático Integrado (0 configuración, $0)</option>
-            <option value="gemini-free">⚡ Gemini 2.5 Flash Gratis (Recomendado iPhone/iPad/PC, $0)</option>
-            <option value="groq-free">⚡ Groq Llama 3.3 70B Gratis (Ultra rápido &lt;400ms, $0)</option>
+            <option value="gemini-free">⚡ Gemini 2.5 Flash Gratis (Voz + Fotos de Cuadernos, $0)</option>
+            <option value="groq-free">⚡ Groq Llama 3.3 + Vision Gratis (&lt;400ms, $0)</option>
             <option value="webllm">WebLLM en Navegador (IA Local WebGPU, $0)</option>
             <option value="ollama">Ollama Local en tu PC (Sin internet, $0)</option>
           </select>
@@ -161,8 +221,8 @@
 
         <div id="geminiFields" class="tool-section hidden">
           <div class="helper-box">
-            <strong>Gemini Free Tier ($0, sin tarjeta):</strong> Obtén tu clave gratuita en 30 segundos en
-            <code>aistudio.google.com/apikey</code>. Se guarda únicamente en tu navegador y le da a Sofía conversación real de nivel humano en iPhone, iPad y PC.
+            <strong>Gemini Free Tier ($0, sin tarjeta):</strong> Obtén tu clave gratis en
+            <code>aistudio.google.com/apikey</code>. Desbloquea conversación de nivel humano + análisis real de fotos de cuadernos y pizarra en iPhone, iPad y PC.
           </div>
           <div class="field-group">
             <label for="inputGeminiKey">Clave gratuita de Google AI Studio</label>
@@ -172,8 +232,7 @@
 
         <div id="groqFields" class="tool-section hidden">
           <div class="helper-box">
-            <strong>Groq Free Tier ($0, sin tarjeta):</strong> Obtén tu clave gratuita en
-            <code>console.groq.com/keys</code> para respuestas de Llama 3.3 70B en menos de medio segundo.
+            <strong>Groq Free Tier ($0, sin tarjeta):</strong> Clave gratuita en <code>console.groq.com/keys</code>.
           </div>
           <div class="field-group">
             <label for="inputGroqKey">Clave gratuita de Groq</label>
@@ -182,18 +241,12 @@
         </div>
 
         <div id="webllmFields" class="tool-section hidden">
-          <div class="helper-box">
-            <strong>WebLLM ($0):</strong> Descarga una vez <code>Qwen2.5-1.5B</code> a tu navegador (WebGPU).
-          </div>
           <button id="btnLoadWebLLM" class="primary-action" type="button">
-            Activar IA Local en Navegador
+            Activar IA Local WebLLM en Navegador
           </button>
         </div>
 
         <div id="ollamaFields" class="tool-section hidden">
-          <div class="helper-box">
-            <strong>Ollama Local ($0):</strong> Corre Ollama en tu PC con <code>OLLAMA_ORIGINS=*</code>.
-          </div>
           <div class="field-group">
             <label for="inputOllamaUrl">URL de Ollama</label>
             <input id="inputOllamaUrl" type="text" placeholder="http://localhost:11434" />
@@ -206,13 +259,15 @@
 
         <hr class="modal-sep" />
 
+        <!-- B) Motor Visual y Lip-Sync Exacto -->
         <div class="field-group">
-          <label for="selectVisualMode">Motor Visual Híbrido ($0)</label>
+          <label for="selectVisualMode">B) Motor Visual y Sincronía Labial ($0)</label>
           <select id="selectVisualMode">
-            <option value="auto">Auto-Híbrido (Video Real LivePortrait + Fallback seguro)</option>
-            <option value="neural-video">Video Real (LivePortrait / OpenAvatarChat)</option>
+            <option value="auto">Auto-Gen 3 (Video Real LivePortrait + Labios Exactos WebGL)</option>
+            <option value="video-lipsync">Video Real + Labios Sincronizados al Fonema/FFT</option>
+            <option value="neural-video">Video Real Dual Puro (LivePortrait)</option>
             <option value="living-25d">Rig Anatómico WebGL (Nano Banana 6 estados)</option>
-            <option value="lam-3dgs">Opción A: LAM 3D Gaussian Splatting (WebGL/WebGPU)</option>
+            <option value="lam-3dgs">3D Gaussian Splatting (LAM .zip)</option>
           </select>
         </div>
 
@@ -269,7 +324,7 @@
 
         <label class="checkbox-row">
           <input id="checkAutoSpeak" type="checkbox" checked />
-          <span>Activar voz prosódica de la Tutora</span>
+          <span>Activar voz de la Tutora</span>
         </label>
 
         <label class="checkbox-row">
