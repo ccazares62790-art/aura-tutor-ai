@@ -138,22 +138,26 @@ export class VoiceEngine {
     if (!spanishVoices.length) return voices[0] || null;
 
     const preferredFemaleHints = [
-      'dalia', 'paloma', 'salome', 'elena', 'elvira', 'sofia', 'sabina', 'paulina',
-      'monica', 'laura', 'helena', 'lucia', 'maria', 'carmen', 'angelica', 'siri',
-      'google español', 'natural', 'enhanced', 'premium',
+      'paulina', 'monica', 'mónica', 'marisol', 'dalia', 'paloma', 'salome',
+      'elena', 'elvira', 'sofia', 'sabina', 'laura', 'helena', 'lucia', 'maria',
+      'carmen', 'angelica', 'siri', 'google español', 'natural', 'enhanced',
     ];
+
+    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
 
     const scoreVoice = (v) => {
       let score = 0;
-      const name = v.name.toLowerCase();
-      const lang = v.lang.toLowerCase();
-      if (lang === this.locale.toLowerCase()) score += 42;
-      if (name.includes('natural') || name.includes('online') || name.includes('enhanced') || name.includes('premium')) {
-        score += 50;
-      }
-      if (name.includes('google') || name.includes('siri')) score += 28;
+      const name = (v.name || '').toLowerCase();
+      const lang = (v.lang || '').toLowerCase();
+      if (lang === this.locale.toLowerCase()) score += 45;
+      else if (lang.startsWith('es-')) score += 20;
+      // En iOS priorizar voces locales instaladas (localService=true) porque voces remotas a veces quedan mudas en WebKit
+      if (isIOS && v.localService) score += 60;
+      if (!isIOS && (name.includes('natural') || name.includes('online'))) score += 50;
+      if (name.includes('enhanced') || name.includes('premium') || name.includes('siri')) score += 35;
+      if (name.includes('google')) score += 25;
       if (preferredFemaleHints.some((h) => name.includes(h))) score += 30;
-      if (/(jorge|diego|pablo|raul|carlos|juan|alvaro|tomas)/i.test(name)) score -= 40;
+      if (/(jorge|diego|pablo|raul|carlos|juan|alvaro|tomas|eddy|reed|rocko|sandy|shelley)/i.test(name)) score -= 50;
       return score;
     };
 
@@ -195,16 +199,40 @@ export class VoiceEngine {
     });
   }
 
+  /**
+   * Desbloquea el motor de voz de iOS/Safari síncronamente dentro del primer toque del usuario
+   */
+  unlockAudio() {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      this.availableVoices = window.speechSynthesis.getVoices() || [];
+      window.speechSynthesis.resume();
+      const ping = new SpeechSynthesisUtterance('.');
+      ping.volume = 0.01;
+      ping.rate = 2.0;
+      ping.lang = this.locale;
+      window.speechSynthesis.speak(ping);
+    } catch (_) {}
+  }
+
   async speak(text) {
     if (!('speechSynthesis' in window) || !text?.trim()) {
       return;
     }
 
+    const wasSpeaking = window.speechSynthesis.speaking || this.isSpeaking;
     this.stopSpeaking();
     const myToken = ++this._speechAbortToken;
 
+    // Bug conocido de iOS WebKit: tras cancel(), esperar 70ms evita que el siguiente speak() quede mudo
+    if (wasSpeaking) {
+      await new Promise((r) => setTimeout(r, 70));
+      if (myToken !== this._speechAbortToken) return;
+    }
+
     const cleanText = text
       .replace(/\[[^\]]+\]/g, '')
+      .replace(/\[\[PIZARRA:[\s\S]*?\]\]/gi, '')
       .replace(/[*_`#]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
@@ -213,6 +241,10 @@ export class VoiceEngine {
 
     const clauses = this._splitIntoProsodicClauses(cleanText);
     const voice = this._pickBestSpanishVoice();
+
+    try {
+      window.speechSynthesis.resume();
+    } catch (_) {}
 
     this.isSpeaking = true;
     this.onSpeakStart(voice?.name || 'Voz del sistema', cleanText);

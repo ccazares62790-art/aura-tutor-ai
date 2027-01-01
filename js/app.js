@@ -8,7 +8,7 @@
  *   nota tus expresiones de duda/sonrisa/ausencia y mantiene una conversación natural por iniciativa propia.
  */
 
-import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js';
+import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=42';
 import { detectHardwareProfile } from './hardwareDetector.js';
 import { HumanBehaviorEngine } from './behaviorEngine.js';
 import { HybridAvatarRenderer } from './hybridRenderer.js';
@@ -19,7 +19,7 @@ import { CognitiveAnalyticsEngine } from './cognitiveAnalytics.js';
 import { AutonomousVadEngine } from './vadEngine.js';
 import { AutonomousLifeDirector } from './autonomousDirector.js';
 import { VisionEngine } from './visionEngine.js';
-import { VoiceEngine } from './voiceEngine.js';
+import { VoiceEngine } from './voiceEngine.js?v=42';
 import { TutorBrain } from './tutorBrain.js?v=41';
 
 const SETTINGS_KEY = 'aura_tutor_settings_v5';
@@ -256,15 +256,28 @@ class AutonomousSofiaApp {
   }
 
   /**
-   * Único umbral de entrada: desbloquea cámara, micrófono, Silero VAD y vida autónoma
+   * Único umbral de entrada: desbloquea audio/voz síncronamente (clave en iPhone/iOS),
+   * cámara, oído autónomo y saludo vivo sin botones
    */
   async enterLivingPresence() {
     if (this.entered) return;
     this.entered = true;
 
+    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    // 1. DESBLOQUEO SÍNCRONO DE AUDIO Y VOZ DENTRO DEL TOQUE DEL USUARIO (crítico en iOS Safari/Chrome!)
+    this.voice.unlockAudio();
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        const ctx = new AC();
+        ctx.resume().catch(() => {});
+      }
+    } catch (_) {}
+
     // Desvanecer velo de entrada inmediatamente
     this.$.entryVeil?.classList.add('fade-out');
-    setTimeout(() => this.$.entryVeil?.classList.add('hidden'), 600);
+    setTimeout(() => this.$.entryVeil?.classList.add('hidden'), 550);
 
     // Garantizar reproducción de video real en iOS/Android
     this.$.neuralVideo?.play?.().catch(() => {});
@@ -272,7 +285,7 @@ class AutonomousSofiaApp {
 
     this._setPresenceState('listening', 'presente');
 
-    // 1. Activar visión autónoma (MediaPipe) sin ningún botón
+    // 2. Activar visión autónoma (MediaPipe) sin ningún botón
     if (this.settings.showMirror) {
       this.$.pipContainer?.classList.remove('hidden');
     }
@@ -280,13 +293,23 @@ class AutonomousSofiaApp {
       this.$.pipContainer?.classList.add('hidden');
     });
 
-    // 2. Activar Silero VAD + escucha continua autónoma sin ningún botón
-    this.vad.start().catch(() => {});
-    this._tryStartListening();
+    // 3. En PC/Android activar Silero VAD (barge-in neural); en iOS evitar conflicto de doble micrófono
+    //    que enmudece el altavoz de speechSynthesis y bloquea SpeechRecognition!
+    if (!isIOS) {
+      this.vad.start().catch(() => {});
+    }
 
-    // 3. Arrancar Director Autónomo (saluda al verte entrar!)
+    // 4. Arrancar Director Autónomo y saludar EN VOZ ALTA de inmediato (dentro de la sesión ya desbloqueada)
     this.director.start();
-    this.director.triggerEntryGreetingIfNeeded();
+    this.director.hasGreetedInitial = true;
+    const region = REGIONAL_MODISMOS[this.settings.region] || REGIONAL_MODISMOS.mexico;
+    const hello = this.settings.studentName
+      ? `¡Hola, ${this.settings.studentName}! Qué gusto verte por acá. ¿De qué te gustaría que platiquemos hoy?`
+      : region.greeting;
+
+    setTimeout(() => {
+      this._speakTutorLine(hello, 'warm');
+    }, 260);
   }
 
   _tryStartListening() {
@@ -531,6 +554,22 @@ class AutonomousSofiaApp {
 
     // Único botón de entrada natural
     on(this.$.btnEnterPresence, 'click', () => this.enterLivingPresence());
+
+    // Tocar suavemente en cualquier parte del escenario reactiva el oído si iOS lo pausó por silencio,
+    // o interrumpe a Sofía con naturalidad (cero botones en pantalla)
+    on(document.querySelector('.presence-viewport'), 'click', (e) => {
+      if (!this.entered) return;
+      if (e.target.closest('button, .mini-mirror, .entry-veil')) return;
+      this.director.markHumanActivity();
+      if (this.isSpeakingAny()) {
+        this.stopAllSpeech();
+        this.behavior.setState('LISTENING');
+        this._setPresenceState('listening', 'te escucha');
+        this._tryStartListening();
+      } else if (!this.voice.isListening && !this.isBusy) {
+        this._tryStartListening();
+      }
+    });
 
     // Tocar el diminuto reflejo de cámara lo oculta suavemente sin apagar la visión
     on(this.$.pipContainer, 'click', () => {

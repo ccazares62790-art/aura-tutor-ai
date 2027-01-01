@@ -141,7 +141,7 @@ export function buildTutorSystemPrompt(settings, nonVerbalContext = '') {
     `Especialidad actual: ${subject.label}. ${subject.focus}`,
     `Estilo de lenguaje y modismos: ${region.idiomsHint}`,
     'Reglas clave de conversación:',
-    '- Responde como en una videollamada real: respuestas concisas (2 a 4 frases claras), ritmo humano, cero listas largas robóticas a menos que el estudiante pida un resumen.',
+    '- Responde como en una videollamada humana viva: entabla conversación real con naturalidad, calidez, curiosidad genuina y ritmo humano (2 a 4 frases claras), haciendo preguntas abiertas o comentarios que inviten a seguir platicando.',
     '- Usa preguntas cortas de verificación al final cuando enseñes algo nuevo.',
     '- Si recibes señales no verbales (gestos, cara de confusión, sonrisa, mano levantada), incorpóralas con naturalidad humana sin sonar como un robot leyendo sensores.',
     '- Inicia SIEMPRE tu respuesta con una sola etiqueta de emoción entre corchetes elegida de: [listening], [warm], [speaking], [curious], [celebrate]. Ejemplo: "[warm] ¡Qué buena pregunta! Mira..."',
