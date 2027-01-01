@@ -3,343 +3,237 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Sofía — Tutora Humana Digital IA Gen 3 ($0)</title>
-    <link rel="stylesheet" href="./css/styles.css?v=31" />
+    <title>Sofía — Presencia Humana Digital Autónoma</title>
+    <link rel="stylesheet" href="./css/styles.css?v=40" />
   </head>
   <body>
-    <div class="app-shell">
-      <!-- Escenario Visual Híbrido Gen 3 (Poster instantáneo + Video Real LivePortrait + WebGL + LAM) -->
-      <main class="stage">
-        <img class="avatar-poster" src="./assets/tutor/tutor_master.jpg" alt="Sofía" />
-        <canvas id="avatarCanvas" aria-label="Rostro vivo interactivo de la Tutora"></canvas>
-        <div id="lamContainer" class="lam-stage hidden" aria-label="Avatar 3D Gaussian Splatting LAM"></div>
-        <video id="neuralVideo" class="neural-video hidden" poster="./assets/tutor/tutor_master.jpg" autoplay playsinline muted loop></video>
-        <video id="neuralVideoSpeak" class="neural-video neural-video-speak hidden" poster="./assets/tutor/tutor_master.jpg" autoplay playsinline muted loop></video>
+    <!-- Escenario 100% Pantalla Completa (CERO botones visibles de control) -->
+    <main class="presence-viewport">
+      <img class="avatar-poster" src="./assets/tutor/tutor_master.jpg" alt="Sofía" />
+      <canvas id="avatarCanvas" aria-label="Sofía"></canvas>
+      <div id="lamContainer" class="lam-stage hidden" aria-label="Sofía 3D"></div>
+      <video id="neuralVideo" class="neural-video hidden" poster="./assets/tutor/tutor_master.jpg" autoplay playsinline muted loop></video>
+      <video id="neuralVideoSpeak" class="neural-video neural-video-speak hidden" poster="./assets/tutor/tutor_master.jpg" autoplay playsinline muted loop></video>
 
-        <!-- HUD Superior ultra-limpio (nunca tapa el rostro) -->
-        <header class="top-hud">
-          <div class="identity-card">
-            <span class="live-dot" aria-hidden="true"></span>
-            <div class="identity-meta">
-              <h1 id="tutorNameDisplay">Sofía</h1>
-              <div class="identity-sub">
-                <span id="tutorStatusBadge">En línea</span>
-                <span>•</span>
-                <span id="rendererBadge">Iniciando...</span>
-              </div>
-            </div>
-          </div>
+      <!-- Degradado inferior sutil solo para subtítulos cinematográficos -->
+      <div class="cinema-gradient" aria-hidden="true"></div>
 
-          <div class="hud-pills">
-            <span id="tutorEmotionPill" class="pill pill-accent">Cálida</span>
-            <span id="visionPill" class="pill">Cámara apagada</span>
-          </div>
-        </header>
-
-        <!-- Telemetría Biomecánica (solo escritorio) -->
-        <section id="bioHud" class="bio-hud" aria-label="Estado biomecánico en vivo">
-          <div class="bio-title">
-            <span>Estado Humano</span>
-            <strong id="bioStateLabel">REPOSO VIVO</strong>
-          </div>
-          <div class="bio-meters">
-            <div class="meter-row">
-              <span>Boca / Fonemas</span>
-              <div class="meter-track"><div id="barJaw" class="meter-fill"></div></div>
-            </div>
-            <div class="meter-row">
-              <span>Sonrisa Duchenne</span>
-              <div class="meter-track"><div id="barSmile" class="meter-fill mint"></div></div>
-            </div>
-            <div class="meter-row">
-              <span>Parpadeo Ocular</span>
-              <div class="meter-track"><div id="barBlink" class="meter-fill"></div></div>
-            </div>
-            <div class="meter-row">
-              <span>Respiración</span>
-              <div class="meter-track"><div id="barBreath" class="meter-fill mint"></div></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Notificación discreta de gestos -->
-        <div id="gestureToast" class="gesture-toast" role="status" aria-live="polite"></div>
-
-        <!-- Cámara PiP del estudiante (100% local y privada) -->
-        <div id="pipContainer" class="pip-container hidden">
-          <video id="studentVideo" playsinline muted></video>
-          <div id="pipBadge" class="pip-badge">Iniciando...</div>
+      <!-- Indicador orgánico mínimo (solo punto vivo + nombre) -->
+      <header class="presence-top">
+        <div class="presence-chip">
+          <span id="presencePulse" class="presence-dot" aria-hidden="true"></span>
+          <span id="tutorNameDisplay" class="presence-name">Sofía</span>
+          <span id="presenceHint" class="presence-hint"></span>
         </div>
 
-        <!-- Subtítulos en escritorio -->
-        <div id="interimSubtitle" class="subtitle-box" aria-live="polite"></div>
+        <!-- Único acceso discreto al cajón oculto (Ajustes / Pizarra / Texto silencioso) -->
+        <button id="btnDrawer" class="whisper-menu-btn" type="button" aria-label="Abrir opciones y pizarra">
+          •••
+          <span id="boardBadge" class="menu-dot hidden"></span>
+        </button>
+      </header>
 
-        <!-- Barra inferior estilo videollamada -->
-        <nav class="stage-controls" aria-label="Controles de sesión">
-          <button id="btnCall" class="ctrl-btn ctrl-call" type="button" title="Iniciar llamada continua manos libres">
-            📞 <span>Llamar</span>
-          </button>
-          <button id="btnCamera" class="ctrl-btn" type="button" title="Activar cámara y lectura de gestos">
-            📷 <span>Verme</span>
-          </button>
-          <button id="btnMic" class="ctrl-btn" type="button" title="Hablar un turno">
-            🎙️ <span>Hablar</span>
-          </button>
-          <button id="btnSettings" class="ctrl-btn" type="button" title="Configurar Voz Neuronal, IA gratis y motor visual">
-            ⚙️ <span>Ajustes</span>
-          </button>
-        </nav>
-      </main>
+      <!-- Video oculto/diminuto para percepción visual autónoma (100% privado en tu dispositivo) -->
+      <div id="pipContainer" class="mini-mirror hidden" title="Toca para ocultar o mostrar tu reflejo">
+        <video id="studentVideo" playsinline muted></video>
+      </div>
 
-      <!-- Panel Lateral Analítico, Conversacional y Pizarra Interactiva -->
-      <aside class="side-panel">
-        <div class="side-header">
-          <div class="side-tabs" role="tablist">
-            <button id="tabChat" class="tab-btn active" type="button" role="tab">💬 Chat</button>
-            <button id="tabBoard" class="tab-btn" type="button" role="tab">
-              📋 Pizarra <span id="boardBadge" class="tab-dot hidden"></span>
-            </button>
-          </div>
-          <button id="btnClearChat" class="icon-btn" type="button" title="Reiniciar sesión">
-            Limpiar
+      <!-- Subtítulo cinematográfico efímero (se desvanece solo al terminar de hablar) -->
+      <div id="cinemaSubtitle" class="cinema-subtitle" aria-live="polite"></div>
+
+      <!-- Umbral único de entrada natural (requerido por navegadores para activar cámara/voz sin botones después) -->
+      <div id="entryVeil" class="entry-veil">
+        <div class="entry-card">
+          <h1 id="entryTitle">Sofía</h1>
+          <p>Sin botones ni menús. Te ve, te escucha, entiende tus gestos y conversa contigo de forma autónoma.</p>
+          <button id="btnEnterPresence" class="entry-btn" type="button">
+            Entrar con Sofía
           </button>
         </div>
+      </div>
+    </main>
 
-        <!-- Barra de Analítica Cognitiva Multimodal en Vivo -->
-        <div class="analytics-strip" aria-label="Analítica cognitiva del estudiante">
-          <span class="an-item">👁️ Atención <strong id="metricAttention">82%</strong></span>
-          <span class="an-item">🧠 Comprensión <strong id="metricComprehension">75%</strong></span>
-          <span class="an-item an-strat">🎯 <strong id="metricStrategy">Guía socrática</strong></span>
+    <!-- Cajón Discreto Deslizable (solo aparece si tocas •••) -->
+    <div id="drawerBackdrop" class="drawer-backdrop hidden">
+      <aside class="drawer-sheet" role="dialog" aria-modal="true" aria-label="Panel de Sofía">
+        <div class="drawer-head">
+          <div class="drawer-tabs" role="tablist">
+            <button id="tabChat" class="dtab active" type="button">💬 Conversación</button>
+            <button id="tabBoard" class="dtab" type="button">📋 Pizarra</button>
+            <button id="tabConfig" class="dtab" type="button">⚙️ Mente y Voz</button>
+          </div>
+          <button id="btnCloseDrawer" class="close-x" type="button" aria-label="Cerrar">✕</button>
         </div>
 
         <div id="engineProgress" class="engine-banner hidden"></div>
 
-        <!-- Vista 1: Chat + Comparador de Motores + Escáner de Ejercicios -->
-        <div id="panelChatView" class="panel-view">
-          <div class="expr-bar">
-            <button class="expr-chip" type="button" data-mode="video-lipsync">👄 Video+Labios</button>
-            <button class="expr-chip" type="button" data-mode="neural-video">🎬 Video Puro</button>
-            <button class="expr-chip" type="button" data-mode="living-25d">✨ Rig WebGL</button>
-            <button class="expr-chip" type="button" data-expr="warm">😊 Cálida</button>
-            <button class="expr-chip" type="button" data-expr="curious">🤔 Empática</button>
-            <button class="expr-chip" type="button" data-expr="celebrate">✨ ¡Genial!</button>
+        <!-- Pestaña 1: Historial, escritura silenciosa y foto de cuaderno -->
+        <section id="viewChat" class="drawer-view">
+          <div class="analytics-mini">
+            <span>👁️ Atención <strong id="metricAttention">82%</strong></span>
+            <span>🧠 Comprensión <strong id="metricComprehension">75%</strong></span>
+            <span>🎯 <strong id="metricStrategy">Guía socrática</strong></span>
           </div>
-
-          <section id="chatMessages" class="chat-messages" aria-label="Historial de conversación"></section>
-
+          <div id="chatMessages" class="chat-messages"></div>
           <form id="textForm" class="chat-form">
-            <button id="btnScanPhoto" class="photo-btn" type="button" title="Tomar o subir foto de cuaderno/ejercicio">
-              📸
-            </button>
+            <button id="btnScanPhoto" class="photo-btn" type="button" title="Mostrar foto de cuaderno o ejercicio">📸</button>
             <input id="inputExercisePhoto" type="file" accept="image/*" capture="environment" class="hidden" />
-            <input
-              id="textInput"
-              type="text"
-              placeholder="Escribe, 📸 foto o 📞 Llamar..."
-              autocomplete="off"
-            />
+            <input id="textInput" type="text" placeholder="Escribe en silencio si lo prefieres..." autocomplete="off" />
             <button class="send-btn" type="submit">Enviar</button>
           </form>
-        </div>
+        </section>
 
-        <!-- Vista 2: Pizarra Interactiva Touch (Tarjetas Didácticas + Dibujo Libre) -->
-        <div id="panelBoardView" class="panel-view wb-view hidden">
+        <!-- Pestaña 2: Pizarra Interactiva Touch + Tarjetas Didácticas -->
+        <section id="viewBoard" class="drawer-view wb-view hidden">
           <div class="wb-toolbar">
             <div class="wb-colors">
-              <button class="color-dot active" type="button" data-wb-color="#f7f8fb" style="background:#f7f8fb" aria-label="Blanco"></button>
-              <button class="color-dot" type="button" data-wb-color="#ff7fa3" style="background:#ff7fa3" aria-label="Rosa"></button>
-              <button class="color-dot" type="button" data-wb-color="#6be6c1" style="background:#6be6c1" aria-label="Menta"></button>
-              <button class="color-dot" type="button" data-wb-color="#ffd166" style="background:#ffd166" aria-label="Amarillo"></button>
+              <button class="color-dot active" type="button" data-wb-color="#f7f8fb" style="background:#f7f8fb"></button>
+              <button class="color-dot" type="button" data-wb-color="#ff7fa3" style="background:#ff7fa3"></button>
+              <button class="color-dot" type="button" data-wb-color="#6be6c1" style="background:#6be6c1"></button>
+              <button class="color-dot" type="button" data-wb-color="#ffd166" style="background:#ffd166"></button>
             </div>
             <div class="wb-actions">
-              <button id="btnWbEraser" class="icon-btn" type="button">Borrador</button>
-              <button id="btnWbClear" class="icon-btn" type="button">Borrar</button>
-              <button id="btnWbSend" class="wb-send-btn" type="button">✨ Revisar</button>
+              <button id="btnWbEraser" class="mini-btn" type="button">Borrador</button>
+              <button id="btnWbClear" class="mini-btn" type="button">Borrar</button>
+              <button id="btnWbSend" class="wb-send-btn" type="button">✨ Que revise</button>
+            </div>
+          </div>
+          <div class="wb-canvas-wrap">
+            <canvas id="whiteboardCanvas"></canvas>
+            <span class="wb-hint">Dibuja con tu dedo, Apple Pencil o mouse</span>
+          </div>
+          <div id="wbCards" class="wb-cards">
+            <div class="wb-empty">Las fórmulas, frases y apuntes que Sofía te explique aparecerán aquí.</div>
+          </div>
+        </section>
+
+        <!-- Pestaña 3: Mente IA ($0), Voz Neuronal Kokoro, Modismos y Motor Visual -->
+        <section id="viewConfig" class="drawer-view config-view hidden">
+          <div id="hwReportBox" class="helper-box">Detectando equipo...</div>
+
+          <div class="field-group">
+            <label for="selectEngine">Cerebro IA ($0)</label>
+            <select id="selectEngine">
+              <option value="smart-offline">Tutor Socrático Integrado (0 configuración)</option>
+              <option value="gemini-free">⚡ Gemini 2.5 Flash Gratis (Recomendado iPhone/PC)</option>
+              <option value="groq-free">⚡ Groq Llama 3.3 + Vision Gratis (&lt;400ms)</option>
+              <option value="webllm">WebLLM Local en Navegador (WebGPU)</option>
+              <option value="ollama">Ollama Local en PC</option>
+            </select>
+          </div>
+
+          <div id="geminiFields" class="hidden">
+            <div class="helper-box">
+              Clave gratis sin tarjeta en <code>aistudio.google.com/apikey</code> (se guarda solo en tu dispositivo).
+            </div>
+            <div class="field-group">
+              <label for="inputGeminiKey">Clave Google AI Studio</label>
+              <input id="inputGeminiKey" type="password" placeholder="AIza..." autocomplete="off" />
             </div>
           </div>
 
-          <div class="wb-canvas-wrap">
-            <canvas id="whiteboardCanvas"></canvas>
-            <span class="wb-hint">Dibuja aquí con tu dedo, Apple Pencil o mouse</span>
+          <div id="groqFields" class="hidden">
+            <div class="helper-box">
+              Clave gratis sin tarjeta en <code>console.groq.com/keys</code>.
+            </div>
+            <div class="field-group">
+              <label for="inputGroqKey">Clave Groq</label>
+              <input id="inputGroqKey" type="password" placeholder="gsk_..." autocomplete="off" />
+            </div>
           </div>
 
-          <div id="wbCards" class="wb-cards">
-            <div class="wb-empty">Aquí aparecerán las tarjetas de estudio, fórmulas y ejemplos clave que Sofía anote para ti.</div>
+          <div id="webllmFields" class="hidden">
+            <button id="btnLoadWebLLM" class="primary-action" type="button">Activar IA Local WebLLM</button>
           </div>
-        </div>
+
+          <div id="ollamaFields" class="hidden">
+            <div class="field-group">
+              <label for="inputOllamaUrl">URL Ollama</label>
+              <input id="inputOllamaUrl" type="text" placeholder="http://localhost:11434" />
+            </div>
+            <div class="field-group">
+              <label for="inputOllamaModel">Modelo Ollama</label>
+              <input id="inputOllamaModel" type="text" placeholder="qwen2.5:3b" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="selectTtsEngine">Voz Humana ($0)</label>
+            <select id="selectTtsEngine">
+              <option value="browser-prosodic">Voz Prosódica Instantánea</option>
+              <option value="kokoro-web">🎙️ Voz Neuronal Kokoro-82M Español (ef_dora)</option>
+              <option value="local-tts">Servidor TTS Neuronal Local</option>
+            </select>
+          </div>
+
+          <div id="kokoroFields" class="hidden">
+            <button id="btnLoadKokoro" class="primary-action" type="button">Activar Voz Neuronal Kokoro ($0)</button>
+          </div>
+
+          <div id="localTtsFields" class="hidden">
+            <div class="field-group">
+              <label for="inputLocalTtsUrl">URL TTS Local</label>
+              <input id="inputLocalTtsUrl" type="text" placeholder="http://localhost:8880/v1/audio/speech" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="selectVisualMode">Cuerpo Visual</label>
+            <select id="selectVisualMode">
+              <option value="auto">Automático (Video Real Vivo)</option>
+              <option value="neural-video">Video Real (LivePortrait / Cuerpo Fluido)</option>
+              <option value="video-lipsync">Video Real + Lip-Sync WebGL</option>
+              <option value="living-25d">Rig Anatómico WebGL</option>
+              <option value="lam-3dgs">Avatar 3D LAM (.zip)</option>
+            </select>
+          </div>
+
+          <div id="lamFields" class="hidden">
+            <div class="field-group">
+              <label for="inputLamZip">Cargar Avatar 3D LAM (.zip)</label>
+              <input id="inputLamZip" type="file" accept=".zip,.ply,.splat" />
+            </div>
+            <div class="field-group">
+              <label for="inputOnnxFile">Cargar Modelo Audio→ARKit (.onnx)</label>
+              <input id="inputOnnxFile" type="file" accept=".onnx" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="inputTutorName">Nombre del avatar</label>
+            <input id="inputTutorName" type="text" placeholder="Sofía" />
+          </div>
+
+          <div class="field-group">
+            <label for="inputStudentName">Tu nombre</label>
+            <input id="inputStudentName" type="text" placeholder="Ej. Ernesto" />
+          </div>
+
+          <div class="field-group">
+            <label for="selectSubject">Especialidad de tutoría</label>
+            <select id="selectSubject"></select>
+          </div>
+
+          <div class="field-group">
+            <label for="selectRegion">Modismos y acento</label>
+            <select id="selectRegion"></select>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="checkAutoSpeak" type="checkbox" checked />
+            <span>Voz activa</span>
+          </label>
+
+          <label class="checkbox-row">
+            <input id="checkShowMirror" type="checkbox" checked />
+            <span>Mostrar pequeño reflejo de mi cámara</span>
+          </label>
+
+          <button id="btnClearChat" class="danger-btn" type="button">Reiniciar memoria de conversación</button>
+        </section>
       </aside>
     </div>
 
-    <!-- Modal de Configuración Gen 3 -->
-    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Configuración de la Tutora">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>Configuración Gen 3 ($0)</h3>
-          <button id="btnCloseSettings" class="icon-btn" type="button">Cerrar ✕</button>
-        </div>
-
-        <div id="hwReportBox" class="helper-box">Detectando GPU y capacidades...</div>
-
-        <!-- A) Voz Neuronal Real ($0) -->
-        <div class="field-group">
-          <label for="selectTtsEngine">A) Motor de Voz Humana ($0)</label>
-          <select id="selectTtsEngine">
-            <option value="browser-prosodic">Voz Prosódica Instantánea (0 descargas, $0)</option>
-            <option value="kokoro-web">🎙️ Voz Neuronal Kokoro-82M Español (ef_dora en navegador, $0)</option>
-            <option value="local-tts">Servidor TTS Neuronal Local (Kokoro-FastAPI / Piper, $0)</option>
-          </select>
-        </div>
-
-        <div id="kokoroFields" class="tool-section hidden">
-          <div class="helper-box">
-            <strong>Kokoro-82M Neural ($0):</strong> Voz femenina real en español (<code>ef_dora</code>) corriendo 100% en tu navegador vía ONNX. Su onda acústica real alimenta directamente el Lip-Sync de Sofía.
-          </div>
-          <button id="btnLoadKokoro" class="primary-action" type="button">
-            Descargar / Activar Voz Neuronal Kokoro ($0)
-          </button>
-        </div>
-
-        <div id="localTtsFields" class="tool-section hidden">
-          <div class="field-group">
-            <label for="inputLocalTtsUrl">URL de API TTS Local (/v1/audio/speech)</label>
-            <input id="inputLocalTtsUrl" type="text" placeholder="http://localhost:8880/v1/audio/speech" />
-          </div>
-        </div>
-
-        <hr class="modal-sep" />
-
-        <!-- Cerebro Multimodal ($0) -->
-        <div class="field-group">
-          <label for="selectEngine">Cerebro Multimodal IA + Visión de Cuadernos ($0)</label>
-          <select id="selectEngine">
-            <option value="smart-offline">Tutor Socrático Integrado (0 configuración, $0)</option>
-            <option value="gemini-free">⚡ Gemini 2.5 Flash Gratis (Voz + Fotos de Cuadernos, $0)</option>
-            <option value="groq-free">⚡ Groq Llama 3.3 + Vision Gratis (&lt;400ms, $0)</option>
-            <option value="webllm">WebLLM en Navegador (IA Local WebGPU, $0)</option>
-            <option value="ollama">Ollama Local en tu PC (Sin internet, $0)</option>
-          </select>
-        </div>
-
-        <div id="geminiFields" class="tool-section hidden">
-          <div class="helper-box">
-            <strong>Gemini Free Tier ($0, sin tarjeta):</strong> Obtén tu clave gratis en
-            <code>aistudio.google.com/apikey</code>. Desbloquea conversación de nivel humano + análisis real de fotos de cuadernos y pizarra en iPhone, iPad y PC.
-          </div>
-          <div class="field-group">
-            <label for="inputGeminiKey">Clave gratuita de Google AI Studio</label>
-            <input id="inputGeminiKey" type="password" placeholder="AIza..." autocomplete="off" />
-          </div>
-        </div>
-
-        <div id="groqFields" class="tool-section hidden">
-          <div class="helper-box">
-            <strong>Groq Free Tier ($0, sin tarjeta):</strong> Clave gratuita en <code>console.groq.com/keys</code>.
-          </div>
-          <div class="field-group">
-            <label for="inputGroqKey">Clave gratuita de Groq</label>
-            <input id="inputGroqKey" type="password" placeholder="gsk_..." autocomplete="off" />
-          </div>
-        </div>
-
-        <div id="webllmFields" class="tool-section hidden">
-          <button id="btnLoadWebLLM" class="primary-action" type="button">
-            Activar IA Local WebLLM en Navegador
-          </button>
-        </div>
-
-        <div id="ollamaFields" class="tool-section hidden">
-          <div class="field-group">
-            <label for="inputOllamaUrl">URL de Ollama</label>
-            <input id="inputOllamaUrl" type="text" placeholder="http://localhost:11434" />
-          </div>
-          <div class="field-group">
-            <label for="inputOllamaModel">Modelo Ollama</label>
-            <input id="inputOllamaModel" type="text" placeholder="qwen2.5:3b" />
-          </div>
-        </div>
-
-        <hr class="modal-sep" />
-
-        <!-- B) Motor Visual y Lip-Sync Exacto -->
-        <div class="field-group">
-          <label for="selectVisualMode">B) Motor Visual y Sincronía Labial ($0)</label>
-          <select id="selectVisualMode">
-            <option value="auto">Auto-Gen 3 (Video Real LivePortrait + Labios Exactos WebGL)</option>
-            <option value="video-lipsync">Video Real + Labios Sincronizados al Fonema/FFT</option>
-            <option value="neural-video">Video Real Dual Puro (LivePortrait)</option>
-            <option value="living-25d">Rig Anatómico WebGL (Nano Banana 6 estados)</option>
-            <option value="lam-3dgs">3D Gaussian Splatting (LAM .zip)</option>
-          </select>
-        </div>
-
-        <div id="lamFields" class="tool-section">
-          <div class="field-group">
-            <label for="inputLamZip">Cargar Avatar 3D LAM (.zip)</label>
-            <input id="inputLamZip" type="file" accept=".zip,.ply,.splat" />
-          </div>
-          <div class="field-group">
-            <label for="inputOnnxFile">Cargar Modelo Neural Audio→ARKit (.onnx opcional)</label>
-            <input id="inputOnnxFile" type="file" accept=".onnx" />
-          </div>
-        </div>
-
-        <div id="neuralFields" class="tool-section hidden">
-          <div class="field-group">
-            <label for="inputVideoIdle">Reemplazar Video Reposo (loop_idle.mp4)</label>
-            <input id="inputVideoIdle" type="file" accept="video/mp4,video/webm" />
-          </div>
-          <div class="field-group">
-            <label for="inputVideoSpeak">Reemplazar Video Hablando (loop_speaking.mp4)</label>
-            <input id="inputVideoSpeak" type="file" accept="video/mp4,video/webm" />
-          </div>
-          <div class="field-group">
-            <label for="inputNeuralUrl">O URL Stream GPU Local (OpenAvatarChat / MuseTalk)</label>
-            <input id="inputNeuralUrl" type="text" placeholder="http://localhost:8010/stream" />
-          </div>
-          <button id="btnConnectNeural" class="primary-action" type="button">
-            Conectar Stream GPU Local
-          </button>
-        </div>
-
-        <hr class="modal-sep" />
-
-        <div class="field-group">
-          <label for="inputTutorName">Nombre de la Tutora</label>
-          <input id="inputTutorName" type="text" placeholder="Sofía" />
-        </div>
-
-        <div class="field-group">
-          <label for="inputStudentName">Tu nombre</label>
-          <input id="inputStudentName" type="text" placeholder="Ej. Ernesto" />
-        </div>
-
-        <div class="field-group">
-          <label for="selectSubject">Materia o especialidad</label>
-          <select id="selectSubject"></select>
-        </div>
-
-        <div class="field-group">
-          <label for="selectRegion">Modismos y acento regional</label>
-          <select id="selectRegion"></select>
-        </div>
-
-        <label class="checkbox-row">
-          <input id="checkAutoSpeak" type="checkbox" checked />
-          <span>Activar voz de la Tutora</span>
-        </label>
-
-        <label class="checkbox-row">
-          <input id="checkProactiveVision" type="checkbox" checked />
-          <span>Reaccionar automáticamente a mis gestos y dudas</span>
-        </label>
-
-        <label class="checkbox-row">
-          <input id="checkShowBioHud" type="checkbox" checked />
-          <span>Mostrar monitor biomecánico (escritorio)</span>
-        </label>
-      </div>
-    </div>
-
-    <script type="module" src="./js/app.js?v=31"></script>
+    <script type="module" src="./js/app.js?v=40"></script>
   </body>
 </html>

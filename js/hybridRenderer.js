@@ -231,16 +231,25 @@ export class HybridAvatarRenderer {
       const ok = await this.enableLam3DGS('./assets/tutor/tutor_3dgs.zip');
       if (!ok) this.setMode('living-25d');
     } else {
-      // Detectar automáticamente si existen micro-videos reales en assets/tutor/loop_idle.mp4
-      const hasRealLoop = await this._probeLocalVideoLoop('./assets/tutor/loop_idle.mp4');
-      if (hasRealLoop) {
-        const hasSpeakLoop = await this._probeLocalVideoLoop('./assets/tutor/loop_speaking.mp4');
+      // Priorizar videos corporales fluidos (body_idle.mp4) si existen, o LivePortrait (loop_idle.mp4)
+      const hasFullBody = await this._probeLocalVideoLoop('./assets/tutor/body_idle.mp4');
+      if (hasFullBody) {
+        const hasBodySpeak = await this._probeLocalVideoLoop('./assets/tutor/body_speaking.mp4');
         this.attachDualVideoLoops(
-          './assets/tutor/loop_idle.mp4',
-          hasSpeakLoop ? './assets/tutor/loop_speaking.mp4' : './assets/tutor/loop_idle.mp4'
+          './assets/tutor/body_idle.mp4',
+          hasBodySpeak ? './assets/tutor/body_speaking.mp4' : './assets/tutor/body_idle.mp4'
         );
       } else {
-        this.setMode('living-25d');
+        const hasRealLoop = await this._probeLocalVideoLoop('./assets/tutor/loop_idle.mp4');
+        if (hasRealLoop) {
+          const hasSpeakLoop = await this._probeLocalVideoLoop('./assets/tutor/loop_speaking.mp4');
+          this.attachDualVideoLoops(
+            './assets/tutor/loop_idle.mp4',
+            hasSpeakLoop ? './assets/tutor/loop_speaking.mp4' : './assets/tutor/loop_idle.mp4'
+          );
+        } else {
+          this.setMode('living-25d');
+        }
       }
     }
 
