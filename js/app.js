@@ -372,76 +372,74 @@ class AuraTutorApp {
   }
 
   _syncSettingsUI() {
-    this.$.tutorNameDisplay.textContent = this.settings.tutorName;
-    this.$.inputTutorName.value = this.settings.tutorName;
-    this.$.inputStudentName.value = this.settings.studentName || '';
-    this.$.selectSubject.value = this.settings.subject;
-    this.$.selectRegion.value = this.settings.region;
-    this.$.selectVisualMode.value = this.settings.visualMode;
-    this.$.selectTtsEngine.value = this.settings.ttsEngine || 'browser-prosodic';
-    this.$.inputLocalTtsUrl.value = this.settings.localTtsUrl || 'http://localhost:8880/v1/audio/speech';
-    this.$.inputNeuralUrl.value = this.settings.neuralStreamUrl || '';
-    this.$.selectEngine.value = this.settings.aiEngine;
-    this.$.inputGeminiKey.value = this.settings.geminiApiKey || '';
-    this.$.inputGroqKey.value = this.settings.groqApiKey || '';
-    this.$.inputOllamaUrl.value = this.settings.ollamaUrl;
-    this.$.inputOllamaModel.value = this.settings.ollamaModel;
-    this.$.checkProactiveVision.checked = Boolean(this.settings.proactiveVision);
-    this.$.checkShowBioHud.checked = Boolean(this.settings.showBioHud);
-    this.$.checkAutoSpeak.checked = Boolean(this.settings.autoSpeak);
-    this.$.bioHud.classList.toggle('hidden', !this.settings.showBioHud);
+    const setVal = (el, val) => { if (el) el.value = val; };
+    const setChk = (el, val) => { if (el) el.checked = Boolean(val); };
+    const toggle = (el, hidden) => { if (el) el.classList.toggle('hidden', Boolean(hidden)); };
 
-    this.$.kokoroFields.classList.toggle('hidden', this.settings.ttsEngine !== 'kokoro-web');
-    this.$.localTtsFields.classList.toggle('hidden', this.settings.ttsEngine !== 'local-tts');
-    this.$.geminiFields.classList.toggle('hidden', this.settings.aiEngine !== 'gemini-free');
-    this.$.groqFields.classList.toggle('hidden', this.settings.aiEngine !== 'groq-free');
-    this.$.ollamaFields.classList.toggle('hidden', this.settings.aiEngine !== 'ollama');
-    this.$.webllmFields.classList.toggle('hidden', this.settings.aiEngine !== 'webllm');
-    this.$.lamFields.classList.toggle(
-      'hidden',
-      this.settings.visualMode !== 'lam-3dgs' && this.settings.visualMode !== 'auto'
-    );
-    this.$.neuralFields.classList.toggle(
-      'hidden',
-      this.settings.visualMode !== 'neural-video' && this.settings.visualMode !== 'video-lipsync'
-    );
+    if (this.$.tutorNameDisplay) this.$.tutorNameDisplay.textContent = this.settings.tutorName;
+    setVal(this.$.inputTutorName, this.settings.tutorName);
+    setVal(this.$.inputStudentName, this.settings.studentName || '');
+    setVal(this.$.selectSubject, this.settings.subject);
+    setVal(this.$.selectRegion, this.settings.region);
+    setVal(this.$.selectVisualMode, this.settings.visualMode);
+    setVal(this.$.selectTtsEngine, this.settings.ttsEngine || 'browser-prosodic');
+    setVal(this.$.inputLocalTtsUrl, this.settings.localTtsUrl || 'http://localhost:8880/v1/audio/speech');
+    setVal(this.$.inputNeuralUrl, this.settings.neuralStreamUrl || '');
+    setVal(this.$.selectEngine, this.settings.aiEngine);
+    setVal(this.$.inputGeminiKey, this.settings.geminiApiKey || '');
+    setVal(this.$.inputGroqKey, this.settings.groqApiKey || '');
+    setVal(this.$.inputOllamaUrl, this.settings.ollamaUrl);
+    setVal(this.$.inputOllamaModel, this.settings.ollamaModel);
+    setChk(this.$.checkProactiveVision, this.settings.proactiveVision);
+    setChk(this.$.checkShowBioHud, this.settings.showBioHud);
+    setChk(this.$.checkAutoSpeak, this.settings.autoSpeak);
+    toggle(this.$.bioHud, !this.settings.showBioHud);
+
+    toggle(this.$.kokoroFields, this.settings.ttsEngine !== 'kokoro-web');
+    toggle(this.$.localTtsFields, this.settings.ttsEngine !== 'local-tts');
+    toggle(this.$.geminiFields, this.settings.aiEngine !== 'gemini-free');
+    toggle(this.$.groqFields, this.settings.aiEngine !== 'groq-free');
+    toggle(this.$.ollamaFields, this.settings.aiEngine !== 'ollama');
+    toggle(this.$.webllmFields, this.settings.aiEngine !== 'webllm');
+    toggle(this.$.lamFields, this.settings.visualMode !== 'lam-3dgs' && this.settings.visualMode !== 'auto');
+    toggle(this.$.neuralFields, this.settings.visualMode !== 'neural-video' && this.settings.visualMode !== 'video-lipsync');
   }
 
   _switchSideTab(tab) {
     const isBoard = tab === 'board';
-    this.$.tabChat.classList.toggle('active', !isBoard);
-    this.$.tabBoard.classList.toggle('active', isBoard);
-    this.$.panelChatView.classList.toggle('hidden', isBoard);
-    this.$.panelBoardView.classList.toggle('hidden', !isBoard);
+    this.$.tabChat?.classList.toggle('active', !isBoard);
+    this.$.tabBoard?.classList.toggle('active', isBoard);
+    this.$.panelChatView?.classList.toggle('hidden', isBoard);
+    this.$.panelBoardView?.classList.toggle('hidden', !isBoard);
     if (isBoard) {
-      this.$.boardBadge.classList.add('hidden');
+      this.$.boardBadge?.classList.add('hidden');
       setTimeout(() => this.whiteboard.resize(), 40);
     }
   }
 
   _bindEvents() {
+    const on = (el, ev, fn) => { if (el) el.addEventListener(ev, fn); };
+
     // Pestañas Chat / Pizarra
-    this.$.tabChat.addEventListener('click', () => this._switchSideTab('chat'));
-    this.$.tabBoard.addEventListener('click', () => this._switchSideTab('board'));
+    on(this.$.tabChat, 'click', () => this._switchSideTab('chat'));
+    on(this.$.tabBoard, 'click', () => this._switchSideTab('board'));
 
     // Herramientas de Pizarra
-    this.$.wbColorButtons.forEach((btn) => {
+    this.$.wbColorButtons?.forEach((btn) => {
       btn.addEventListener('click', () => {
         this.$.wbColorButtons.forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
-        this.$.btnWbEraser.classList.remove('active');
+        this.$.btnWbEraser?.classList.remove('active');
         this.whiteboard.setColor(btn.dataset.wbColor);
       });
     });
-    this.$.btnWbEraser.addEventListener('click', () => {
+    on(this.$.btnWbEraser, 'click', () => {
       const next = !this.$.btnWbEraser.classList.contains('active');
       this.$.btnWbEraser.classList.toggle('active', next);
       this.whiteboard.setEraser(next);
     });
-    this.$.btnWbClear.addEventListener('click', () => {
-      this.whiteboard.clearCanvas();
-    });
-    this.$.btnWbSend.addEventListener('click', async () => {
+    on(this.$.btnWbClear, 'click', () => this.whiteboard.clearCanvas());
+    on(this.$.btnWbSend, 'click', async () => {
       const img = this.whiteboard.exportCanvasBase64();
       if (!img) return;
       this._switchSideTab('chat');
@@ -449,10 +447,8 @@ class AuraTutorApp {
     });
 
     // Escáner de Cuadernos / Ejercicios (cámara o galería)
-    this.$.btnScanPhoto.addEventListener('click', () => {
-      this.$.inputExercisePhoto.click();
-    });
-    this.$.inputExercisePhoto.addEventListener('change', async (e) => {
+    on(this.$.btnScanPhoto, 'click', () => this.$.inputExercisePhoto?.click());
+    on(this.$.inputExercisePhoto, 'change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       e.target.value = '';
@@ -463,28 +459,22 @@ class AuraTutorApp {
     });
 
     // Texto
-    this.$.textForm.addEventListener('submit', (e) => {
+    on(this.$.textForm, 'submit', (e) => {
       e.preventDefault();
-      const value = this.$.textInput.value.trim();
+      const value = this.$.textInput?.value.trim();
       if (!value) return;
       this.$.textInput.value = '';
       this.handleUserMessage(value);
     });
 
-    this.$.btnCamera.addEventListener('click', () => this.toggleCamera());
-    this.$.btnCall.addEventListener('click', () => this.toggleLiveCall());
-    this.$.btnMic.addEventListener('click', () => this.toggleMic());
+    on(this.$.btnCamera, 'click', () => this.toggleCamera());
+    on(this.$.btnCall, 'click', () => this.toggleLiveCall());
+    on(this.$.btnMic, 'click', () => this.toggleMic());
 
-    this.$.btnSettings.addEventListener('click', () => {
-      this.$.settingsModal.classList.remove('hidden');
-    });
-    this.$.btnCloseSettings.addEventListener('click', () => {
-      this.$.settingsModal.classList.add('hidden');
-    });
-    this.$.settingsModal.addEventListener('click', (e) => {
-      if (e.target === this.$.settingsModal) {
-        this.$.settingsModal.classList.add('hidden');
-      }
+    on(this.$.btnSettings, 'click', () => this.$.settingsModal?.classList.remove('hidden'));
+    on(this.$.btnCloseSettings, 'click', () => this.$.settingsModal?.classList.add('hidden'));
+    on(this.$.settingsModal, 'click', (e) => {
+      if (e.target === this.$.settingsModal) this.$.settingsModal.classList.add('hidden');
     });
 
     const applySettings = async () => {
@@ -546,9 +536,9 @@ class AuraTutorApp {
       this.$.checkProactiveVision,
       this.$.checkShowBioHud,
       this.$.checkAutoSpeak,
-    ].forEach((el) => el.addEventListener('change', applySettings));
+    ].forEach((el) => { if (el) el.addEventListener('change', applySettings); });
 
-    this.$.btnLoadKokoro.addEventListener('click', async () => {
+    on(this.$.btnLoadKokoro, 'click', async () => {
       this.$.btnLoadKokoro.disabled = true;
       const ok = await this.neuralTts.initKokoro();
       this.$.btnLoadKokoro.disabled = false;
@@ -557,18 +547,18 @@ class AuraTutorApp {
       }
     });
 
-    this.$.inputLamZip.addEventListener('change', async (e) => {
+    on(this.$.inputLamZip, 'change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       const blobUrl = URL.createObjectURL(file);
       const ok = await this.renderer.enableLam3DGS(blobUrl);
       if (ok) {
         this._showGestureToast(`Avatar 3D LAM cargado: ${file.name}`);
-        this.$.settingsModal.classList.add('hidden');
+        this.$.settingsModal?.classList.add('hidden');
       }
     });
 
-    this.$.inputOnnxFile.addEventListener('change', async (e) => {
+    on(this.$.inputOnnxFile, 'change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       const buffer = await file.arrayBuffer();
@@ -578,35 +568,35 @@ class AuraTutorApp {
 
     let localIdleUrl = null;
     let localSpeakUrl = null;
-    this.$.inputVideoIdle.addEventListener('change', (e) => {
+    on(this.$.inputVideoIdle, 'change', (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       localIdleUrl = URL.createObjectURL(file);
       this.renderer.attachDualVideoLoops(localIdleUrl, localSpeakUrl || localIdleUrl);
       this._showGestureToast(`Video real cargado: ${file.name}`);
-      this.$.settingsModal.classList.add('hidden');
+      this.$.settingsModal?.classList.add('hidden');
     });
-    this.$.inputVideoSpeak.addEventListener('change', (e) => {
+    on(this.$.inputVideoSpeak, 'change', (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       localSpeakUrl = URL.createObjectURL(file);
       this.renderer.attachDualVideoLoops(localIdleUrl || localSpeakUrl, localSpeakUrl);
       this._showGestureToast(`Video hablando cargado: ${file.name}`);
-      this.$.settingsModal.classList.add('hidden');
+      this.$.settingsModal?.classList.add('hidden');
     });
 
-    this.$.btnConnectNeural.addEventListener('click', () => {
-      const url = this.$.inputNeuralUrl.value.trim();
+    on(this.$.btnConnectNeural, 'click', () => {
+      const url = this.$.inputNeuralUrl?.value.trim();
       if (!url) {
         this._showGestureToast('Escribe la URL de tu stream local.');
         return;
       }
       this.renderer.attachNeuralVideoStream(url);
       this.audio2Ark.attachMediaElement(this.$.neuralVideo);
-      this.$.settingsModal.classList.add('hidden');
+      this.$.settingsModal?.classList.add('hidden');
     });
 
-    this.$.btnLoadWebLLM.addEventListener('click', async () => {
+    on(this.$.btnLoadWebLLM, 'click', async () => {
       try {
         this.$.btnLoadWebLLM.disabled = true;
         await this.brain.initWebLLM();
@@ -617,7 +607,7 @@ class AuraTutorApp {
       }
     });
 
-    this.$.btnClearChat.addEventListener('click', () => {
+    on(this.$.btnClearChat, 'click', () => {
       this.brain.clearHistory();
       this.analytics.resetSession();
       this.whiteboard.clearCards();
@@ -632,11 +622,11 @@ class AuraTutorApp {
         const m = btn.dataset.mode;
         if (m === 'video-lipsync') {
           this.renderer.attachDualVideoLoops('./assets/tutor/loop_idle.mp4', './assets/tutor/loop_speaking.mp4');
+          this.renderer.setMode('video-lipsync', 'Video Real + Labios Exactos');
           this._showGestureToast('Modo: Video Real + Labios Sincronizados');
         } else if (m === 'neural-video') {
           this.renderer.attachDualVideoLoops('./assets/tutor/loop_idle.mp4', './assets/tutor/loop_speaking.mp4');
-          this.renderer.setMode('neural-video', 'Video Real (LivePortrait)');
-          this._showGestureToast('Modo: Video Real Puro');
+          this._showGestureToast('Modo: Video Real (LivePortrait)');
         } else if (m === 'living-25d') {
           this.renderer.setMode('living-25d');
           this._showGestureToast('Modo: Rig Anatómico WebGL');

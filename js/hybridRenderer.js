@@ -472,12 +472,8 @@ export class HybridAvatarRenderer {
       window.addEventListener('pointerdown', ensurePlay, { once: true });
       window.addEventListener('touchstart', ensurePlay, { once: true });
 
-      // Si WebGL está disponible, activar el modo Gen 3: Video Real + Lip-Sync Fonético/Acústico WebGL!
-      if (this.gl && this.program) {
-        this.setMode('video-lipsync', 'Video Real + Labios Exactos');
-      } else {
-        this.setMode('neural-video', 'Video Real (LivePortrait)');
-      }
+      // Por defecto activar Video Real Dual Nativo (100% fluido y sin riesgo de pantalla negra en iOS Safari/Chrome)
+      this.setMode('neural-video', 'Video Real (LivePortrait)');
       return true;
     } catch (err) {
       console.warn('[HybridRenderer] Error cargando videos reales:', err);
@@ -591,14 +587,19 @@ export class HybridAvatarRenderer {
     // En modo Gen 3 (`video-lipsync`), subir cada frame del video real de LivePortrait a la GPU
     // para combinar movimiento humano real de cabeza/ojos con labios sincronizados al fonema/FFT exacto!
     let liveVideoActive = 0.0;
-    if (this.useLiveVideoTexture && this.neuralVideoEl && this.neuralVideoEl.readyState >= 2) {
+    if (
+      this.useLiveVideoTexture &&
+      this.neuralVideoEl &&
+      this.neuralVideoEl.readyState >= 2 &&
+      this.neuralVideoEl.videoWidth > 0 &&
+      !this.neuralVideoEl.paused
+    ) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.textures.master);
       try {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.neuralVideoEl);
         liveVideoActive = 1.0;
       } catch (_) {}
-      // Suavizar velocidad del video base de fondo
       const desiredRate = frame.state === 'SPEAKING' ? 0.92 : 0.80;
       if (Math.abs(this.neuralVideoEl.playbackRate - desiredRate) > 0.05) {
         this.neuralVideoEl.playbackRate = desiredRate;

@@ -4,16 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Sofía — Tutora Humana Digital IA Gen 3 ($0)</title>
-    <link rel="stylesheet" href="./css/styles.css" />
+    <link rel="stylesheet" href="./css/styles.css?v=31" />
   </head>
   <body>
     <div class="app-shell">
-      <!-- Escenario Visual Híbrido Gen 3 (Video Real + Labios WebGL / LAM 3DGS / Rig Anatómico) -->
+      <!-- Escenario Visual Híbrido Gen 3 (Poster instantáneo + Video Real LivePortrait + WebGL + LAM) -->
       <main class="stage">
+        <img class="avatar-poster" src="./assets/tutor/tutor_master.jpg" alt="Sofía" />
         <canvas id="avatarCanvas" aria-label="Rostro vivo interactivo de la Tutora"></canvas>
         <div id="lamContainer" class="lam-stage hidden" aria-label="Avatar 3D Gaussian Splatting LAM"></div>
-        <video id="neuralVideo" class="neural-video hidden" autoplay playsinline muted loop></video>
-        <video id="neuralVideoSpeak" class="neural-video neural-video-speak hidden" autoplay playsinline muted loop></video>
+        <video id="neuralVideo" class="neural-video hidden" poster="./assets/tutor/tutor_master.jpg" autoplay playsinline muted loop></video>
+        <video id="neuralVideoSpeak" class="neural-video neural-video-speak hidden" poster="./assets/tutor/tutor_master.jpg" autoplay playsinline muted loop></video>
 
         <!-- HUD Superior ultra-limpio (nunca tapa el rostro) -->
         <header class="top-hud">
@@ -339,6 +340,6 @@
       </div>
     </div>
 
-    <script type="module" src="./js/app.js"></script>
+    <script type="module" src="./js/app.js?v=31"></script>
   </body>
 </html>
