@@ -447,6 +447,20 @@ class AuraTutorApp {
       this._renderHistoryOrWelcome();
     });
 
+    // Botones rápidos de comparación en vivo (Video Real LivePortrait vs Rig Anatómico WebGL)
+    document.querySelectorAll('[data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const m = btn.dataset.mode;
+        if (m === 'neural-video') {
+          this.renderer.attachDualVideoLoops('./assets/tutor/loop_idle.mp4', './assets/tutor/loop_speaking.mp4');
+          this._showGestureToast('Modo activo: Video Real (LivePortrait)');
+        } else if (m === 'living-25d') {
+          this.renderer.setMode('living-25d');
+          this._showGestureToast('Modo activo: Rig Anatómico WebGL');
+        }
+      });
+    });
+
     // Botones de prueba de microexpresiones y estados humanos
     this.$.exprButtons.forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -63,6 +63,7 @@ body {
 
 .neural-video {
   object-fit: cover;
+  object-position: 50% 18%;
 }
 
 .neural-video-speak {

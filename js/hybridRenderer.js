@@ -428,6 +428,7 @@ export class HybridAvatarRenderer {
   attachDualVideoLoops(idleUrl, speakUrl) {
     try {
       this.neuralVideoEl.muted = true;
+      this.neuralVideoEl.playsInline = true;
       this.neuralVideoEl.loop = true;
       this.neuralVideoEl.srcObject = null;
       this.neuralVideoEl.src = idleUrl;
@@ -435,6 +436,7 @@ export class HybridAvatarRenderer {
 
       if (this.speakVideoEl && speakUrl) {
         this.speakVideoEl.muted = true;
+        this.speakVideoEl.playsInline = true;
         this.speakVideoEl.loop = true;
         this.speakVideoEl.src = speakUrl;
         this.speakVideoEl.style.opacity = '0';
@@ -443,6 +445,18 @@ export class HybridAvatarRenderer {
       } else {
         this.hasDualVideoLoops = false;
       }
+
+      // Garantizar reproducción en iOS incluso en modo de bajo consumo tras primer toque
+      const ensurePlay = () => {
+        if (this.activeMode === 'neural-video') {
+          this.neuralVideoEl.play().catch(() => {});
+          if (this.hasDualVideoLoops && this.speakVideoEl) {
+            this.speakVideoEl.play().catch(() => {});
+          }
+        }
+      };
+      window.addEventListener('pointerdown', ensurePlay, { once: true });
+      window.addEventListener('touchstart', ensurePlay, { once: true });
 
       this.setMode('neural-video', 'Video Real (LivePortrait)');
       return true;
