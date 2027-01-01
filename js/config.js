@@ -111,7 +111,11 @@ export const DEFAULT_TUTOR_SETTINGS = {
   region: 'mexico',
   visualMode: 'auto', // 'auto' | 'lam-3dgs' | 'neural-video' | 'living-25d'
   neuralStreamUrl: '',
-  aiEngine: 'smart-offline', // 'smart-offline' | 'webllm' | 'ollama'
+  aiEngine: 'smart-offline', // 'smart-offline' | 'gemini-free' | 'groq-free' | 'webllm' | 'ollama'
+  geminiApiKey: '',
+  geminiModel: 'gemini-2.5-flash',
+  groqApiKey: '',
+  groqModel: 'llama-3.3-70b-versatile',
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: 'qwen2.5:3b',
   webllmModel: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
@@ -119,7 +123,7 @@ export const DEFAULT_TUTOR_SETTINGS = {
   showBioHud: true,
   autoSpeak: true,
   voiceRate: 1.02,
-  voicePitch: 1.05,
+  voicePitch: 1.04,
 };
 
 export function buildTutorSystemPrompt(settings, nonVerbalContext = '') {

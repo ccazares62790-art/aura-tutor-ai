@@ -1,29 +1,41 @@
 /**
- * Motor de Voz Humana Bidireccional ($0 — Web Speech API)
+ * Motor de Voz Prosódica Humana Gen 2 ($0 — Web Speech API Evolucionado)
  *
- * - Escucha continua en español con soporte de acentos regionales (es-MX, es-CO, es-AR, es-ES)
- * - Interrupción natural (barge-in): si el usuario habla o levanta la mano, la Tutora se detiene
- * - Selección inteligente de la mejor voz femenina neuronal gratuita disponible en el navegador
- * - Eventos de cadencia y sílabas para alimentar el Lip-Sync del rostro vivo
+ * Mejoras Senior:
+ * - Fraseo prosódico por cláusulas: divide la respuesta en frases naturales con
+ *   variación sutil de entonación (?, !, ...) y pausas respiratorias reales (180–280 ms).
+ * - Emite `onClausePause(paused)` entre oraciones para que el avatar cierre la boca
+ *   al respirar entre frases (sincronía orgánica mucho más creíble).
+ * - Interrupción instantánea (barge-in) limpia sin frases huérfanas.
+ * - Ranking inteligente de voces neuronales femeninas en español (Edge Natural / iOS / Chrome).
  */
 
 export class VoiceEngine {
-  constructor({ onTranscript, onInterim, onListeningChange, onSpeakStart, onSpeakEnd, onWordBoundary }) {
+  constructor({
+    onTranscript,
+    onInterim,
+    onListeningChange,
+    onSpeakStart,
+    onSpeakEnd,
+    onWordBoundary,
+    onClausePause,
+  }) {
     this.onTranscript = onTranscript || (() => {});
     this.onInterim = onInterim || (() => {});
     this.onListeningChange = onListeningChange || (() => {});
     this.onSpeakStart = onSpeakStart || (() => {});
     this.onSpeakEnd = onSpeakEnd || (() => {});
     this.onWordBoundary = onWordBoundary || (() => {});
+    this.onClausePause = onClausePause || (() => {});
 
     this.locale = 'es-MX';
     this.rate = 1.02;
-    this.pitch = 1.05;
+    this.pitch = 1.04;
     this.recognition = null;
     this.isListening = false;
     this.isSpeaking = false;
-    this.continuousMode = false;
     this.availableVoices = [];
+    this._speechAbortToken = 0;
 
     this._initVoices();
   }
@@ -50,15 +62,13 @@ export class VoiceEngine {
   startListening(continuous = false) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      throw new Error('Tu navegador no soporta reconocimiento de voz. Usa Chrome o Edge.');
+      throw new Error('Tu navegador no soporta micrófono directo. Usa Chrome, Safari o Edge.');
     }
 
-    // Interrupción natural (barge-in): si la Tutora hablaba, calla para escucharte
     if (this.isSpeaking) {
       this.stopSpeaking();
     }
 
-    this.continuousMode = continuous;
     if (this.recognition) {
       try {
         this.recognition.abort();
@@ -110,7 +120,6 @@ export class VoiceEngine {
   }
 
   stopListening() {
-    this.continuousMode = false;
     if (this.recognition) {
       try {
         this.recognition.stop();
@@ -128,24 +137,23 @@ export class VoiceEngine {
     const spanishVoices = voices.filter((v) => v.lang?.toLowerCase().startsWith('es'));
     if (!spanishVoices.length) return voices[0] || null;
 
-    // Puntuar voces priorizando: (1) voces neuronales Natural/Online gratuitas de Edge/Chrome,
-    // (2) coincidencia exacta de región (es-MX, es-CO, es-AR, es-ES), (3) voz femenina cálida
     const preferredFemaleHints = [
       'dalia', 'paloma', 'salome', 'elena', 'elvira', 'sofia', 'sabina', 'paulina',
-      'monica', 'laura', 'helena', 'lucia', 'maria', 'carmen', 'google español', 'natural',
+      'monica', 'laura', 'helena', 'lucia', 'maria', 'carmen', 'angelica', 'siri',
+      'google español', 'natural', 'enhanced', 'premium',
     ];
 
     const scoreVoice = (v) => {
       let score = 0;
       const name = v.name.toLowerCase();
       const lang = v.lang.toLowerCase();
-      if (lang === this.locale.toLowerCase()) score += 40;
-      if (name.includes('natural') || name.includes('online')) score += 45;
-      if (name.includes('google')) score += 25;
-      if (preferredFemaleHints.some((h) => name.includes(h))) score += 30;
-      if (name.includes('jorge') || name.includes('diego') || name.includes('pablo') || name.includes('raul')) {
-        score -= 35;
+      if (lang === this.locale.toLowerCase()) score += 42;
+      if (name.includes('natural') || name.includes('online') || name.includes('enhanced') || name.includes('premium')) {
+        score += 50;
       }
+      if (name.includes('google') || name.includes('siri')) score += 28;
+      if (preferredFemaleHints.some((h) => name.includes(h))) score += 30;
+      if (/(jorge|diego|pablo|raul|carlos|juan|alvaro|tomas)/i.test(name)) score -= 40;
       return score;
     };
 
@@ -153,62 +161,133 @@ export class VoiceEngine {
     return spanishVoices[0];
   }
 
-  speak(text) {
+  /**
+   * Divide la respuesta en cláusulas naturales con parámetros prosódicos propios
+   */
+  _splitIntoProsodicClauses(cleanText) {
+    const rawParts = cleanText
+      .split(/(?<=[.!?…;])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (!rawParts.length) return [{ text: cleanText, rateDelta: 0, pitchDelta: 0, pauseMs: 0 }];
+
+    return rawParts.map((clause, idx) => {
+      let rateDelta = 0;
+      let pitchDelta = 0;
+      let pauseMs = idx < rawParts.length - 1 ? 210 : 0;
+
+      if (clause.endsWith('?')) {
+        pitchDelta = 0.05;
+        rateDelta = 0.01;
+        pauseMs = 260;
+      } else if (clause.endsWith('!')) {
+        pitchDelta = 0.04;
+        rateDelta = 0.04;
+        pauseMs = 220;
+      } else if (clause.includes('…') || clause.includes('...')) {
+        pitchDelta = -0.02;
+        rateDelta = -0.06;
+        pauseMs = 300;
+      }
+
+      return { text: clause, rateDelta, pitchDelta, pauseMs };
+    });
+  }
+
+  async speak(text) {
     if (!('speechSynthesis' in window) || !text?.trim()) {
-      return Promise.resolve();
+      return;
     }
 
     this.stopSpeaking();
+    const myToken = ++this._speechAbortToken;
 
-    // Limpiar formato markdown básico para que suene 100% natural al hablar
     const cleanText = text
       .replace(/\[[^\]]+\]/g, '')
       .replace(/[*_`#]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
 
+    if (!cleanText) return;
+
+    const clauses = this._splitIntoProsodicClauses(cleanText);
+    const voice = this._pickBestSpanishVoice();
+
+    this.isSpeaking = true;
+    this.onSpeakStart(voice?.name || 'Voz del sistema', cleanText);
+
+    let charOffset = 0;
+    try {
+      for (let i = 0; i < clauses.length; i++) {
+        if (myToken !== this._speechAbortToken) break;
+        const c = clauses[i];
+        this.onClausePause(false);
+
+        await this._speakSingleClause(c, voice, charOffset, cleanText.length, myToken);
+        charOffset += c.text.length + 1;
+
+        if (myToken !== this._speechAbortToken) break;
+        if (c.pauseMs > 0) {
+          // Pausa respiratoria real entre frases: el avatar relaja la boca brevemente
+          this.onClausePause(true);
+          await new Promise((r) => setTimeout(r, c.pauseMs));
+        }
+      }
+    } finally {
+      if (myToken === this._speechAbortToken) {
+        this.onClausePause(false);
+        this.isSpeaking = false;
+        this.onSpeakEnd();
+      }
+    }
+  }
+
+  _speakSingleClause(clause, voice, charOffset, totalChars, token) {
     return new Promise((resolve) => {
-      const utter = new SpeechSynthesisUtterance(cleanText);
-      const voice = this._pickBestSpanishVoice();
+      const utter = new SpeechSynthesisUtterance(clause.text);
       if (voice) {
         utter.voice = voice;
         utter.lang = voice.lang;
       } else {
         utter.lang = this.locale;
       }
-      utter.rate = this.rate;
-      utter.pitch = this.pitch;
-
-      utter.onstart = () => {
-        this.isSpeaking = true;
-        this.onSpeakStart(voice?.name || 'Voz del sistema', cleanText);
-      };
+      utter.rate = Math.max(0.75, Math.min(1.3, this.rate + clause.rateDelta));
+      utter.pitch = Math.max(0.85, Math.min(1.25, this.pitch + clause.pitchDelta));
 
       utter.onboundary = (ev) => {
+        if (token !== this._speechAbortToken) return;
         this.onWordBoundary({
-          charIndex: ev.charIndex || 0,
-          totalChars: cleanText.length,
-          energy: 0.75 + Math.random() * 0.25,
+          charIndex: charOffset + (ev.charIndex || 0),
+          totalChars,
+          energy: 0.78 + Math.random() * 0.22,
         });
       };
 
-      const finish = () => {
-        this.isSpeaking = false;
-        this.onSpeakEnd();
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
         resolve();
       };
 
-      utter.onend = finish;
-      utter.onerror = finish;
+      utter.onend = done;
+      utter.onerror = done;
+
+      // Seguridad anti-bloqueo en iOS Safari si speechSynthesis no dispara onend
+      const maxWaitMs = Math.max(3500, clause.text.length * 125 + 2500);
+      setTimeout(done, maxWaitMs);
 
       window.speechSynthesis.speak(utter);
     });
   }
 
   stopSpeaking() {
+    this._speechAbortToken++;
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    this.onClausePause(false);
     if (this.isSpeaking) {
       this.isSpeaking = false;
       this.onSpeakEnd();

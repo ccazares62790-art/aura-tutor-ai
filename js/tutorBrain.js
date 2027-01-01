@@ -1,17 +1,19 @@
 /**
- * Cerebro Conversacional de la Tutora ($0 — 100% Gratuito)
+ * Cerebro Conversacional Evolucionado Gen 2 ($0 — 100% Gratuito)
  *
- * Soporta 3 motores intercambiables sin costo de uso ni tarjetas de crédito:
- * 1. "smart-offline": Motor Socrático instantáneo integrado (0 descargas, 0 latencia,
- *    reacciona a modismos, gestos no verbales y memoria de sesión).
- * 2. "webllm": IA Open-Source real corriendo en el navegador con WebGPU (@mlc-ai/web-llm).
- * 3. "ollama": IA Local en tu PC corriendo gratis en http://localhost:11434 (Qwen, Gemma, Llama).
+ * Motores soportados (todos gratuitos):
+ * 1. "gemini-free": Google Gemini API Free Tier (sin tarjeta de crédito, <600ms,
+ *    ideal para iPhone/iPad/PC con inteligencia de clase mundial).
+ * 2. "groq-free": Groq Cloud Free Tier (Llama 3.3 70B / Qwen ultra rápido en <400ms, gratis).
+ * 3. "webllm": IA Open-Source local en navegador vía WebGPU (@mlc-ai/web-llm).
+ * 4. "ollama": IA Local en tu PC corriendo gratis en http://localhost:11434.
+ * 5. "smart-offline": Motor Socrático Analítico mejorado (funciona al instante sin clave).
  */
 
 import { REGIONAL_MODISMOS, SUBJECT_PRESETS, buildTutorSystemPrompt } from './config.js';
 
 const WEBLLM_CDN = 'https://esm.run/@mlc-ai/web-llm';
-const MEMORY_KEY = 'aura_tutor_memory_v1';
+const MEMORY_KEY = 'aura_tutor_memory_v2';
 
 export class TutorBrain {
   constructor(settings, onEngineProgress) {
@@ -30,7 +32,7 @@ export class TutorBrain {
     try {
       const raw = localStorage.getItem(MEMORY_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed.slice(-24) : [];
+      return Array.isArray(parsed) ? parsed.slice(-30) : [];
     } catch {
       return [];
     }
@@ -38,7 +40,7 @@ export class TutorBrain {
 
   _saveHistory() {
     try {
-      localStorage.setItem(MEMORY_KEY, JSON.stringify(this.history.slice(-24)));
+      localStorage.setItem(MEMORY_KEY, JSON.stringify(this.history.slice(-30)));
     } catch {}
   }
 
@@ -54,7 +56,7 @@ export class TutorBrain {
   async initWebLLM() {
     if (!navigator.gpu) {
       throw new Error(
-        'Tu navegador o tarjeta gráfica no soporta WebGPU para WebLLM. Puedes usar Ollama local o el Modo Tutor Instantáneo.'
+        'Este navegador no soporta WebGPU para WebLLM. Usa Gemini Gratis (ideal para iPhone) u Ollama en PC.'
       );
     }
 
@@ -63,12 +65,12 @@ export class TutorBrain {
       return this.webllmEngine;
     }
 
-    this.onEngineProgress('Conectando con WebLLM (IA 100% local en tu navegador)...');
+    this.onEngineProgress('Cargando WebLLM local en tu GPU...');
     const webllm = await import(WEBLLM_CDN);
     this.webllmEngine = await webllm.CreateMLCEngine(modelId, {
       initProgressCallback: (report) => {
         const pct = Math.round((report.progress || 0) * 100);
-        this.onEngineProgress(report.text || `Descargando modelo local gratis... ${pct}%`);
+        this.onEngineProgress(report.text || `Descargando modelo local... ${pct}%`);
       },
     });
     this.webllmLoadedModel = modelId;
@@ -77,44 +79,49 @@ export class TutorBrain {
   }
 
   parseEmotionTag(rawText) {
-    const match = rawText.match(/^\s*\[(listening|warm|speaking|curious|celebrate)\]\s*/i);
+    const cleanRaw = (rawText || '').replace(/\*\*/g, '').replace(/__/g, '').trim();
+    const match = cleanRaw.match(/^\s*\[(listening|warm|speaking|curious|celebrate)\]\s*/i);
     if (match) {
       return {
         emotion: match[1].toLowerCase(),
-        text: rawText.slice(match[0].length).trim(),
+        text: cleanRaw.slice(match[0].length).trim(),
       };
     }
 
-    // Inferir emoción si el modelo no puso etiqueta explícita
-    const lower = rawText.toLowerCase();
+    const lower = cleanRaw.toLowerCase();
     let emotion = 'warm';
-    if (lower.includes('¡') && (lower.includes('genial') || lower.includes('excelente') || lower.includes('padre') || lower.includes('chévere') || lower.includes('re bien') || lower.includes('guay'))) {
+    if (/(¡.*(genial|excelente|padre|chévere|re bien|guay|bravo|exacto))/i.test(lower)) {
       emotion = 'celebrate';
-    } else if (lower.includes('?') || lower.includes('duda') || lower.includes('paso a paso')) {
+    } else if (/(duda|paso a paso|ejemplo|tranqui|no te apures|calma)/i.test(lower)) {
       emotion = 'curious';
     }
-    return { emotion, text: rawText.trim() };
+    return { emotion, text: cleanRaw };
   }
 
-  async ask(userMessage, nonVerbalContext = '') {
+  async ask(userMessage, nonVerbalContext = '', analyticsContext = '') {
     this.history.push({ role: 'user', content: userMessage, ts: Date.now() });
     this._saveHistory();
 
+    const combinedContext = [nonVerbalContext, analyticsContext].filter(Boolean).join('\n');
     let rawReply = '';
     const engine = this.settings.aiEngine;
 
     try {
-      if (engine === 'ollama') {
-        rawReply = await this._askOllama(userMessage, nonVerbalContext);
+      if (engine === 'gemini-free') {
+        rawReply = await this._askGeminiFree(combinedContext);
+      } else if (engine === 'groq-free') {
+        rawReply = await this._askGroqFree(combinedContext);
+      } else if (engine === 'ollama') {
+        rawReply = await this._askOllama(combinedContext);
       } else if (engine === 'webllm') {
-        rawReply = await this._askWebLLM(userMessage, nonVerbalContext);
+        rawReply = await this._askWebLLM(combinedContext);
       } else {
-        rawReply = this._askSmartOffline(userMessage, nonVerbalContext);
+        rawReply = this._askSmartOffline(userMessage, nonVerbalContext, analyticsContext);
       }
     } catch (err) {
-      console.warn('[TutorBrain] Fallback al modo instantáneo por error del motor:', err);
-      this.onEngineProgress(`Aviso: ${err.message} (usando Tutor Instantáneo)`);
-      rawReply = this._askSmartOffline(userMessage, nonVerbalContext);
+      console.warn('[TutorBrain] Fallback seguro al motor offline:', err);
+      this.onEngineProgress(`Aviso del motor: ${err.message}`);
+      rawReply = this._askSmartOffline(userMessage, nonVerbalContext, analyticsContext);
     }
 
     const parsed = this.parseEmotionTag(rawReply);
@@ -129,13 +136,79 @@ export class TutorBrain {
     return parsed;
   }
 
-  async _askOllama(userMessage, nonVerbalContext) {
+  async _askGeminiFree(combinedContext) {
+    const apiKey = (this.settings.geminiApiKey || '').trim();
+    if (!apiKey) {
+      throw new Error('Falta tu clave gratuita de Google AI Studio en Ajustes (se obtiene gratis en aistudio.google.com).');
+    }
+    const model = this.settings.geminiModel || 'gemini-2.5-flash';
+    const systemPrompt = buildTutorSystemPrompt(this.settings, combinedContext);
+
+    const contents = this.history.slice(-14).map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: { temperature: 0.78, maxOutputTokens: 280 },
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Gemini API (${res.status}): ${errText.slice(0, 90)}`);
+    }
+    const data = await res.json();
+    return data.candidates?.[0]?.content?.parts?.[0]?.text || '[warm] ¡Qué interesante! Cuéntame un poco más.';
+  }
+
+  async _askGroqFree(combinedContext) {
+    const apiKey = (this.settings.groqApiKey || '').trim();
+    if (!apiKey) {
+      throw new Error('Falta tu clave gratuita de Groq en Ajustes (console.groq.com).');
+    }
+    const systemPrompt = buildTutorSystemPrompt(this.settings, combinedContext);
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      ...this.history.slice(-14).map((m) => ({ role: m.role, content: m.content })),
+    ];
+
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: this.settings.groqModel || 'llama-3.3-70b-versatile',
+        messages,
+        temperature: 0.75,
+        max_tokens: 260,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Groq API error (${res.status})`);
+    }
+    const data = await res.json();
+    return data.choices?.[0]?.message?.content || '[warm] ¡Buen punto! Vamos a profundizar en eso.';
+  }
+
+  async _askOllama(combinedContext) {
     const baseUrl = (this.settings.ollamaUrl || 'http://localhost:11434').replace(/\/$/, '');
-    const systemPrompt = buildTutorSystemPrompt(this.settings, nonVerbalContext);
+    const systemPrompt = buildTutorSystemPrompt(this.settings, combinedContext);
 
     const messages = [
       { role: 'system', content: systemPrompt },
-      ...this.history.slice(-10).map((m) => ({ role: m.role, content: m.content })),
+      ...this.history.slice(-12).map((m) => ({ role: m.role, content: m.content })),
     ];
 
     const res = await fetch(`${baseUrl}/api/chat`, {
@@ -149,15 +222,15 @@ export class TutorBrain {
     });
 
     if (!res.ok) {
-      throw new Error(`No pude conectar con Ollama en ${baseUrl} (código ${res.status})`);
+      throw new Error(`Ollama no respondió en ${baseUrl} (${res.status})`);
     }
     const data = await res.json();
-    return data.message?.content || '[warm] ¡Listo! Cuéntame un poco más para ayudarte mejor.';
+    return data.message?.content || '[warm] ¡Listo! Cuéntame un poco más.';
   }
 
-  async _askWebLLM(userMessage, nonVerbalContext) {
+  async _askWebLLM(combinedContext) {
     const engine = await this.initWebLLM();
-    const systemPrompt = buildTutorSystemPrompt(this.settings, nonVerbalContext);
+    const systemPrompt = buildTutorSystemPrompt(this.settings, combinedContext);
 
     const messages = [
       { role: 'system', content: systemPrompt },
@@ -166,78 +239,84 @@ export class TutorBrain {
 
     const completion = await engine.chat.completions.create({
       messages,
-      temperature: 0.72,
-      max_tokens: 220,
+      temperature: 0.74,
+      max_tokens: 230,
     });
 
-    return completion.choices?.[0]?.message?.content || '[warm] ¡Qué buena pregunta! Vamos a verla paso a paso.';
+    return completion.choices?.[0]?.message?.content || '[warm] ¡Qué buena pregunta! Vamos paso a paso.';
   }
 
-  _askSmartOffline(userMessage, nonVerbalContext) {
-    const msg = userMessage.toLowerCase();
+  _askSmartOffline(userMessage, nonVerbalContext, analyticsContext) {
+    const msg = userMessage.toLowerCase().trim();
     const region = REGIONAL_MODISMOS[this.settings.region] || REGIONAL_MODISMOS.mexico;
     const subject = SUBJECT_PRESETS[this.settings.subject] || SUBJECT_PRESETS.general;
     const name = this.settings.studentName ? `, ${this.settings.studentName}` : '';
 
-    // Detectar presentación de nombre
-    const nameMatch = userMessage.match(/(?:me llamo|soy)\s+([A-ZÁÉÍÓÚÑa-záéíóúñ]{2,20})/i);
-    if (nameMatch && !msg.includes('estudiando') && !msg.includes('aprendiendo')) {
-      const detectedName = nameMatch[1];
-      this.settings.studentName = detectedName;
-      return `[celebrate] ¡Qué gusto conocerte, ${detectedName}! Ya me lo guardé en mi memoria. Cuéntame, ¿qué quieres que practiquemos hoy en ${subject.label.toLowerCase()}?`;
+    // 1. Detección inteligente de nombre (incluso si el usuario solo escribe su nombre propio como "Ernesto")
+    const explicitName = userMessage.match(/(?:me llamo|soy|mi nombre es)\s+([A-ZÁÉÍÓÚÑa-záéíóúñ]{2,20})/i);
+    const singleWordName =
+      this.history.length <= 3 &&
+      /^[A-ZÁÉÍÓÚÑa-záéíóúñ]{3,16}$/.test(userMessage.trim()) &&
+      !/(hola|buenas|ayuda|ingles|inglés|codigo|código|mates|si|sí|no|gracias|bien|mal|listo)/i.test(msg);
+
+    if (explicitName || singleWordName) {
+      const detected = explicitName ? explicitName[1] : userMessage.trim();
+      const formatted = detected.charAt(0).toUpperCase() + detected.slice(1).toLowerCase();
+      this.settings.studentName = formatted;
+      return `[celebrate] ¡Qué gusto conocerte, ${formatted}! Ya guardé tu nombre en mi memoria. Cuéntame, ¿qué tema quieres que dominemos hoy juntos?`;
     }
 
-    // Reacción explícita a señales no verbales si hay duda
-    const looksConfused = nonVerbalContext.toLowerCase().includes('duda');
+    // 2. Preguntas sobre cómo está Sofía o conversación casual humana
+    if (/(cómo estás|como estas|qué tal|que tal|todo bien)/i.test(msg) && msg.length < 45) {
+      return `[warm] ¡Súper bien${name}, con toda la energía para ayudarte! Me da mucho gusto platicar contigo. ¿Cómo va tu día y qué te gustaría practicar o explorar hoy?`;
+    }
 
     if (/(hola|buenas|qué onda|que onda|ey|hey|buenos días|buenas tardes|buenas noches)/i.test(msg) && msg.length < 40) {
       return `[warm] ${region.greeting}`;
     }
 
-    if (/(no entiendo|me confundí|confundido|difícil|atoré|atore|enred|ayuda|otra vez|explícame)/i.test(msg) || looksConfused) {
-      const prefix = {
+    // 3. Reacción empática a confusión verbal o visual
+    const looksConfused = nonVerbalContext.toLowerCase().includes('duda') || analyticsContext.includes('Simplificar');
+    if (/(no entiendo|me confundí|confundido|difícil|dificil|ator|enred|ayuda|otra vez|explícame)/i.test(msg) || looksConfused) {
+      const calmLead = {
         mexico: 'No te apures ni tantito',
         colombia: 'Tranqui, no pasa nada',
         argentina: 'Tranqui, che, es re normal',
         espana: 'No te preocupes en absoluto',
         latino: 'Tranquilo, es súper normal',
       }[region.id] || 'No te preocupes';
-      return `[curious] ${prefix}${name}. Vamos a partirlo en piezas chiquitas: dime exactamente en qué palabra o paso sentiste que se desconectó la idea, y te pongo un ejemplo de la vida diaria.`;
+      return `[curious] ${calmLead}${name}. Vamos a desarmarlo en 2 piezas simples: dime qué parte exacta te hizo ruido y te pongo una analogía de la vida diaria para que haga clic al instante.`;
     }
 
-    if (/(entendí|entendi|ya vi|claro|gracias|súper|super|perfecto|genial|listo)/i.test(msg)) {
-      return `[celebrate] ${region.celebratePhrase} ¿Quieres que hagamos un mini-reto rápido para asegurarnos de que ya quedó súper firme, o pasamos al siguiente punto?`;
-    }
-
-    if (/(inglés|ingles|english|pronunciación|verbo|frases)/i.test(msg)) {
-      return `[speaking] ¡Me encanta practicar inglés! Hagámoslo natural: imagina que llegas a una cafetería y quieres pedir algo con buena vibra. Di en voz alta: "Hi! Could I get a coffee, please?" ¿Te animas a intentarlo o prefieres que veamos otra situación?`;
-    }
-
-    if (/(código|codigo|programar|javascript|python|html|ia|inteligencia artificial|app)/i.test(msg)) {
-      return `[speaking] ¡Qué gran tema${name}! El secreto para programar sin enredarte es pensar cada función como una receta de cocina: qué ingredientes entran, qué pasa adentro y qué sale listo. ¿Quieres que empecemos por variables, lógica o cómo funciona esta misma app?`;
-    }
-
-    if (/(matemática|matematica|álgebra|algebra|ecuación|ecuacion|fracción|cálculo|calculo|números)/i.test(msg)) {
-      return `[curious] Las mates se vuelven facilísimas cuando las ves como una balanza: lo que haces de un lado, lo haces del otro para mantener el equilibrio. Dime el ejercicio que tienes enfrente y lo resolvemos paso a paso juntos.`;
-    }
-
-    if (/(ejercicio|fitness|entrenar|hábito|habito|rutina|salud|dormir|estudio)/i.test(msg)) {
-      return `[warm] La constancia le gana siempre a la intensidad de un solo día. Si combinamos bloques cortos de enfoque de 25 minutos con pausas activas de 5 minutos, tu cerebro retiene el doble. ¿Cómo va tu rutina hoy?`;
+    if (/(entendí|entendi|ya vi|claro|gracias|súper|super|perfecto|genial|listo|excelente)/i.test(msg)) {
+      return `[celebrate] ${region.celebratePhrase} ¿Te late si te pongo un mini-reto rápido de 1 pregunta para confirmar que ya lo dominas al cien, o saltamos al siguiente nivel?`;
     }
 
     if (/(qué ves|que ves|me ves|mi cara|gesto|cámara|camara)/i.test(msg)) {
-      return `[curious] ¡Sí te estoy viendo en vivo! Ahora mismo noto esto por tu cámara: ${nonVerbalContext || 'aún no activas la cámara; pruébala con el botón de video para que pueda leer tus gestos y mirarte directo'}. Prueba sonreír, fruncir el ceño o levantar la mano.`;
+      return `[curious] ¡Sí te veo en tiempo real${name}! Ahora mismo detecto esto en tu expresión: ${nonVerbalContext || 'aún no enciendes la cámara; toca el botón Verme para que lea tus gestos'}. Intenta sonreír, negar con la cabeza o levantar la mano.`;
     }
 
-    // Respuesta socrática inteligente con sabor regional + invitación a IA local avanzada
+    if (/(inglés|ingles|english|pronunciación|verbo|frases)/i.test(msg)) {
+      return `[speaking] ¡Va que va, practiquemos inglés natural! Imagina que quieres pedir un café con buena vibra. Repite en voz alta: "Hi! Could I get an iced latte, please?" Cuando lo digas, dime cómo te sentiste y subimos un nivel.`;
+    }
+
+    if (/(código|codigo|programar|javascript|python|html|ia|inteligencia artificial|app)/i.test(msg)) {
+      return `[speaking] ¡Gran tema${name}! Piensa en cualquier programa como una cocina: los datos son los ingredientes, las funciones son las recetas y la interfaz es el platillo servido. ¿Qué parte exacta quieres construir o entender primero?`;
+    }
+
+    if (/(matemática|matematica|álgebra|algebra|ecuación|ecuacion|fracción|cálculo|calculo|números)/i.test(msg)) {
+      return `[curious] Las matemáticas se vuelven intuitivas cuando las ves como una balanza en equilibrio. Cuéntame el problema concreto que tienes enfrente y lo resolvemos paso a paso sin saltarnos nada.`;
+    }
+
+    // 4. Respuesta socrática natural adaptada al perfil y avisando suavemente cómo activar LLM real gratis
     const opener = {
-      mexico: '¡Qué buena onda que preguntes eso!',
-      colombia: '¡Qué buena pregunta, súper interesante!',
-      argentina: '¡Mirá qué buen punto trajiste!',
+      mexico: '¡Qué buen punto trajiste!',
+      colombia: '¡Qué chévere que preguntes eso!',
+      argentina: '¡Mirá qué buen tema trajiste!',
       espana: '¡Qué buena pregunta, fíjate!',
       latino: '¡Me encanta que traigas ese tema!',
     }[region.id] || '¡Muy buena pregunta!';
 
-    return `[speaking] ${opener}${name} Sobre "${userMessage.slice(0, 75)}", lo mejor para dominarlo de verdad es aterrizarlo a un caso concreto. Cuéntame qué sabes ya de esto con tus propias palabras y desde ahí lo construimos juntos. (Tip: en Ajustes puedes activar WebLLM u Ollama gratis para charlas abiertas más profundas).`;
+    return `[speaking] ${opener}${name} Para trabajar a fondo sobre "${userMessage.slice(0, 65)}" dentro de ${subject.label.toLowerCase()}, cuéntame primero qué idea ya tienes en mente y desde ahí te guío. Si quieres respuestas abiertas con cerebro IA completo gratis en tu iPhone, activa Gemini Gratis o Groq Gratis en Ajustes.`;
   }
 }

@@ -1,13 +1,14 @@
 /**
- * Orquestador Principal Híbrido Universal — Tutora Digital Hiperrealista ($0)
+ * Orquestador Principal Gen 2 — Tutora Digital Hiperrealista y Analítica ($0)
  *
  * Conecta:
  * - Auto-Detector de Hardware (GPU/WebGPU/WebGL2)
- * - Motor Biomecánico Humano de 52 canales ARKit (IDLE / LISTENING / THINKING / SPEAKING)
- * - Renderizador Visual Híbrido (LAM 3D Gaussian Splatting + Video Neural GPU + Retrato Vivo 2.5D)
- * - Motor Audio-a-ARKit (ONNX wav2arkit_cpu + Formantes Web Audio + Fonemas Español)
+ * - Motor Biomecánico 52 canales ARKit (IDLE / LISTENING / THINKING / SPEAKING)
+ * - Motor de Analítica Cognitiva Multimodal (Atención %, Comprensión %, Estrategia Pedagógica)
+ * - Renderizador Visual Híbrido (Video Real LivePortrait + LAM 3DGS + Rig Anatómico WebGL)
+ * - Motor Prosódico por Cláusulas + Modo "Llamada Viva" Continua (Full-Duplex)
  * - Visión MediaPipe Local (52 puntos faciales + gestos de mano)
- * - Voz Natural + Cerebro IA $0 (Instantáneo + WebLLM + Ollama)
+ * - Cerebro IA $0 (Gemini Gratis / Groq Gratis / WebLLM / Ollama / Socrático Analítico)
  */
 
 import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js';
@@ -15,11 +16,12 @@ import { detectHardwareProfile } from './hardwareDetector.js';
 import { HumanBehaviorEngine } from './behaviorEngine.js';
 import { HybridAvatarRenderer } from './hybridRenderer.js';
 import { Audio2ArkEngine } from './audio2ArkEngine.js';
+import { CognitiveAnalyticsEngine } from './cognitiveAnalytics.js';
 import { VisionEngine } from './visionEngine.js';
 import { VoiceEngine } from './voiceEngine.js';
 import { TutorBrain } from './tutorBrain.js';
 
-const SETTINGS_KEY = 'aura_tutor_settings_v2';
+const SETTINGS_KEY = 'aura_tutor_settings_v3';
 
 function loadSettings() {
   try {
@@ -41,6 +43,7 @@ class AuraTutorApp {
     this.settings = loadSettings();
     this.hardware = null;
     this.cameraActive = false;
+    this.liveCallActive = false;
     this.lastTelemetry = null;
     this.isBusy = false;
     this.bioHudRaf = null;
@@ -58,7 +61,12 @@ class AuraTutorApp {
       gestureToast: document.getElementById('gestureToast'),
       engineProgress: document.getElementById('engineProgress'),
 
-      // Telemetría biomecánica en vivo (52 canales ARKit)
+      // Analítica cognitiva en vivo
+      metricAttention: document.getElementById('metricAttention'),
+      metricComprehension: document.getElementById('metricComprehension'),
+      metricStrategy: document.getElementById('metricStrategy'),
+
+      // Telemetría biomecánica (escritorio)
       bioHud: document.getElementById('bioHud'),
       bioStateLabel: document.getElementById('bioStateLabel'),
       barJaw: document.getElementById('barJaw'),
@@ -79,14 +87,14 @@ class AuraTutorApp {
 
       // Botones principales
       btnCamera: document.getElementById('btnCamera'),
+      btnCall: document.getElementById('btnCall'),
       btnMic: document.getElementById('btnMic'),
-      btnMute: document.getElementById('btnMute'),
       btnSettings: document.getElementById('btnSettings'),
       btnCloseSettings: document.getElementById('btnCloseSettings'),
       btnClearChat: document.getElementById('btnClearChat'),
       btnLoadWebLLM: document.getElementById('btnLoadWebLLM'),
 
-      // Panel ajustes + Herramientas Opción A / Híbrido
+      // Panel ajustes + Herramientas Opción A / Híbrido / IA Gratis
       settingsModal: document.getElementById('settingsModal'),
       hwReportBox: document.getElementById('hwReportBox'),
       inputTutorName: document.getElementById('inputTutorName'),
@@ -103,10 +111,15 @@ class AuraTutorApp {
       lamFields: document.getElementById('lamFields'),
       neuralFields: document.getElementById('neuralFields'),
       selectEngine: document.getElementById('selectEngine'),
+      geminiFields: document.getElementById('geminiFields'),
+      inputGeminiKey: document.getElementById('inputGeminiKey'),
+      groqFields: document.getElementById('groqFields'),
+      inputGroqKey: document.getElementById('inputGroqKey'),
       inputOllamaUrl: document.getElementById('inputOllamaUrl'),
       inputOllamaModel: document.getElementById('inputOllamaModel'),
       checkProactiveVision: document.getElementById('checkProactiveVision'),
       checkShowBioHud: document.getElementById('checkShowBioHud'),
+      checkAutoSpeak: document.getElementById('checkAutoSpeak'),
       ollamaFields: document.getElementById('ollamaFields'),
       webllmFields: document.getElementById('webllmFields'),
 
@@ -118,19 +131,21 @@ class AuraTutorApp {
     this._populateSelects();
     this._syncSettingsUI();
 
-    // 1. Detectar hardware real del navegador / laptop automáticamente
+    // 1. Detectar hardware real
     this.hardware = await detectHardwareProfile();
     this._renderHardwareReport();
 
-    // 2. Iniciar Sistema Nervioso Biomecánico (52 canales ARKit + Estados Humanos)
+    // 2. Motor Biomecánico + Analítica Cognitiva Multimodal
     this.behavior = new HumanBehaviorEngine();
+    this.analytics = new CognitiveAnalyticsEngine();
+    this._renderAnalyticsStrip();
 
-    // 3. Iniciar Motor Audio-a-ARKit (ONNX wav2arkit + Formantes WebAudio)
+    // 3. Motor Audio-a-ARKit
     this.audio2Ark = new Audio2ArkEngine({
       onStatus: (msg) => this._showEngineStatus(msg),
     });
 
-    // 4. Iniciar Renderizador Visual Híbrido
+    // 4. Renderizador Visual Híbrido
     this.renderer = new HybridAvatarRenderer({
       canvas: this.$.canvas,
       lamContainer: this.$.lamContainer,
@@ -148,12 +163,12 @@ class AuraTutorApp {
 
     await this.renderer.init(initialVisualMode);
 
-    // 5. Iniciar Cerebro IA ($0)
+    // 5. Cerebro IA Evolucionado ($0)
     this.brain = new TutorBrain(this.settings, (statusText) => {
       this._showEngineStatus(statusText);
     });
 
-    // 6. Iniciar Motor de Voz ($0) conectado al Lip-Sync Fonético Español
+    // 6. Motor de Voz Prosódica + Llamada Viva Full-Duplex
     const regionCfg = REGIONAL_MODISMOS[this.settings.region] || REGIONAL_MODISMOS.mexico;
     this.voice = new VoiceEngine({
       onTranscript: (text) => this.handleUserMessage(text),
@@ -167,7 +182,7 @@ class AuraTutorApp {
           this._setAvatarEmotionLabel('Escucha activa');
         } else if (!this.voice.isSpeaking && !this.isBusy) {
           this.behavior.setState('IDLE');
-          this._setTutorStatus('En línea');
+          this._setTutorStatus(this.liveCallActive ? 'En llamada' : 'En línea');
         }
       },
       onSpeakStart: (_voiceName, spokenText) => {
@@ -180,15 +195,25 @@ class AuraTutorApp {
           this.behavior.syncSpeechWord(info.charIndex, info.totalChars);
         }
       },
+      onClausePause: (paused) => {
+        this.renderer.setClausePaused(paused);
+      },
       onSpeakEnd: () => {
+        this.renderer.setClausePaused(false);
         this.behavior.stopSpeech();
-        this._setTutorStatus('En línea');
+        this._setTutorStatus(this.liveCallActive ? 'En llamada' : 'En línea');
+
+        // En Modo Llamada Viva, reactiva escucha manos libres automáticamente tras terminar de hablar
         setTimeout(() => {
-          if (!this.voice.isSpeaking && !this.isBusy) {
+          if (this.liveCallActive && !this.voice.isSpeaking && !this.isBusy && !this.voice.isListening) {
+            try {
+              this.voice.startListening(false);
+            } catch (_) {}
+          } else if (!this.voice.isSpeaking && !this.isBusy) {
             this.behavior.setState(this.voice.isListening ? 'LISTENING' : 'IDLE');
             this.behavior.setEmotion(this.voice.isListening ? 'listening' : 'warm');
           }
-        }, 420);
+        }, 380);
       },
     });
     this.voice.setConfig({
@@ -197,7 +222,7 @@ class AuraTutorApp {
       pitch: this.settings.voicePitch,
     });
 
-    // 7. Iniciar Visión MediaPipe Local ($0)
+    // 7. Visión MediaPipe Local ($0)
     this.vision = new VisionEngine({
       videoEl: this.$.studentVideo,
       onTelemetry: (t) => this._handleVisionTelemetry(t),
@@ -218,14 +243,22 @@ class AuraTutorApp {
     const tierNames = {
       ultra: 'Alto (GPU dedicada + WebGPU)',
       balanced: 'Equilibrado (WebGL2 fluido)',
-      light: 'Ligero (Optimizado universal)',
+      light: 'Ligero (Optimizado móvil)',
     };
     this.$.hwReportBox.innerHTML = `
-      <strong>Equipo detectado automáticamente:</strong><br/>
+      <strong>Equipo detectado:</strong><br/>
       • GPU: <code>${hw.gpuName}</code><br/>
       • Gráficos: WebGL2 ${hw.hasWebGL2 ? '✅' : '❌'} · WebGPU ${hw.hasWebGPU ? '✅' : '⚠️'} · CPU: ${hw.cores} hilos<br/>
-      • Perfil: <strong>${tierNames[hw.tier]}</strong> · Avatar 3D LAM local: ${hw.hasLamAsset ? '✅ Detectado' : 'Pendiente de cargar (.zip)'}
+      • Perfil: <strong>${tierNames[hw.tier]}</strong>
     `;
+  }
+
+  _renderAnalyticsStrip() {
+    if (!this.analytics) return;
+    const snap = this.analytics.getSnapshot();
+    if (this.$.metricAttention) this.$.metricAttention.textContent = `${snap.attention}%`;
+    if (this.$.metricComprehension) this.$.metricComprehension.textContent = `${snap.comprehension}%`;
+    if (this.$.metricStrategy) this.$.metricStrategy.textContent = snap.strategy.label;
   }
 
   _startBioHudLoop() {
@@ -275,13 +308,17 @@ class AuraTutorApp {
     this.$.selectVisualMode.value = this.settings.visualMode;
     this.$.inputNeuralUrl.value = this.settings.neuralStreamUrl || '';
     this.$.selectEngine.value = this.settings.aiEngine;
+    this.$.inputGeminiKey.value = this.settings.geminiApiKey || '';
+    this.$.inputGroqKey.value = this.settings.groqApiKey || '';
     this.$.inputOllamaUrl.value = this.settings.ollamaUrl;
     this.$.inputOllamaModel.value = this.settings.ollamaModel;
     this.$.checkProactiveVision.checked = Boolean(this.settings.proactiveVision);
     this.$.checkShowBioHud.checked = Boolean(this.settings.showBioHud);
+    this.$.checkAutoSpeak.checked = Boolean(this.settings.autoSpeak);
     this.$.bioHud.classList.toggle('hidden', !this.settings.showBioHud);
-    this.$.btnMute.classList.toggle('muted', !this.settings.autoSpeak);
 
+    this.$.geminiFields.classList.toggle('hidden', this.settings.aiEngine !== 'gemini-free');
+    this.$.groqFields.classList.toggle('hidden', this.settings.aiEngine !== 'groq-free');
     this.$.ollamaFields.classList.toggle('hidden', this.settings.aiEngine !== 'ollama');
     this.$.webllmFields.classList.toggle('hidden', this.settings.aiEngine !== 'webllm');
     this.$.lamFields.classList.toggle(
@@ -301,14 +338,8 @@ class AuraTutorApp {
     });
 
     this.$.btnCamera.addEventListener('click', () => this.toggleCamera());
+    this.$.btnCall.addEventListener('click', () => this.toggleLiveCall());
     this.$.btnMic.addEventListener('click', () => this.toggleMic());
-
-    this.$.btnMute.addEventListener('click', () => {
-      this.settings.autoSpeak = !this.settings.autoSpeak;
-      if (!this.settings.autoSpeak) this.voice.stopSpeaking();
-      saveSettings(this.settings);
-      this._syncSettingsUI();
-    });
 
     this.$.btnSettings.addEventListener('click', () => {
       this.$.settingsModal.classList.remove('hidden');
@@ -331,10 +362,15 @@ class AuraTutorApp {
       this.settings.visualMode = this.$.selectVisualMode.value;
       this.settings.neuralStreamUrl = this.$.inputNeuralUrl.value.trim();
       this.settings.aiEngine = this.$.selectEngine.value;
+      this.settings.geminiApiKey = this.$.inputGeminiKey.value.trim();
+      this.settings.groqApiKey = this.$.inputGroqKey.value.trim();
       this.settings.ollamaUrl = this.$.inputOllamaUrl.value.trim() || 'http://localhost:11434';
       this.settings.ollamaModel = this.$.inputOllamaModel.value.trim() || 'qwen2.5:3b';
       this.settings.proactiveVision = this.$.checkProactiveVision.checked;
       this.settings.showBioHud = this.$.checkShowBioHud.checked;
+      this.settings.autoSpeak = this.$.checkAutoSpeak.checked;
+
+      if (!this.settings.autoSpeak) this.voice.stopSpeaking();
 
       saveSettings(this.settings);
       this.brain.updateSettings(this.settings);
@@ -348,15 +384,12 @@ class AuraTutorApp {
         } else if (this.settings.visualMode === 'lam-3dgs') {
           const ok = await this.renderer.enableLam3DGS('./assets/tutor/tutor_3dgs.zip');
           if (!ok) {
-            this._showGestureToast('Sube primero tu archivo tutor_3dgs.zip (ver guía gratuita de LAM).');
+            this._showGestureToast('Carga primero tu archivo tutor_3dgs.zip en Ajustes.');
           }
+        } else if (this.settings.visualMode === 'neural-video') {
+          this.renderer.attachDualVideoLoops('./assets/tutor/loop_idle.mp4', './assets/tutor/loop_speaking.mp4');
         } else if (this.settings.visualMode === 'auto') {
-          const rec = this.hardware?.recommendedRenderer || 'living-25d';
-          if (rec === 'lam-3dgs') {
-            await this.renderer.enableLam3DGS('./assets/tutor/tutor_3dgs.zip');
-          } else {
-            this.renderer.setMode('living-25d');
-          }
+          this.renderer.attachDualVideoLoops('./assets/tutor/loop_idle.mp4', './assets/tutor/loop_speaking.mp4');
         }
       }
     };
@@ -369,13 +402,15 @@ class AuraTutorApp {
       this.$.selectVisualMode,
       this.$.inputNeuralUrl,
       this.$.selectEngine,
+      this.$.inputGeminiKey,
+      this.$.inputGroqKey,
       this.$.inputOllamaUrl,
       this.$.inputOllamaModel,
       this.$.checkProactiveVision,
       this.$.checkShowBioHud,
+      this.$.checkAutoSpeak,
     ].forEach((el) => el.addEventListener('change', applySettings));
 
-    // Cargar archivo 3D Gaussian Splatting (LAM .zip) directo desde el navegador
     this.$.inputLamZip.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -387,18 +422,14 @@ class AuraTutorApp {
       }
     });
 
-    // Cargar modelo neural ONNX (wav2arkit_cpu.onnx) directo en el navegador
     this.$.inputOnnxFile.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       const buffer = await file.arrayBuffer();
       const ok = await this.audio2Ark.loadOnnxModel(new Uint8Array(buffer), file.name);
-      if (ok) {
-        this._showGestureToast(`ONNX wav2arkit activo: ${file.name}`);
-      }
+      if (ok) this._showGestureToast(`ONNX activo: ${file.name}`);
     });
 
-    // Cargar videos reales LivePortrait (.mp4) directo desde el dispositivo para comparar al instante
     let localIdleUrl = null;
     let localSpeakUrl = null;
     this.$.inputVideoIdle.addEventListener('change', (e) => {
@@ -414,15 +445,14 @@ class AuraTutorApp {
       if (!file) return;
       localSpeakUrl = URL.createObjectURL(file);
       this.renderer.attachDualVideoLoops(localIdleUrl || localSpeakUrl, localSpeakUrl);
-      this._showGestureToast(`Video real hablando cargado: ${file.name}`);
+      this._showGestureToast(`Video hablando cargado: ${file.name}`);
       this.$.settingsModal.classList.add('hidden');
     });
 
-    // Conectar Video Neural local (OpenAvatarChat / LiveTalking / MuseTalk)
     this.$.btnConnectNeural.addEventListener('click', () => {
       const url = this.$.inputNeuralUrl.value.trim();
       if (!url) {
-        this._showGestureToast('Escribe la URL de tu stream local (ej. http://localhost:8010/stream).');
+        this._showGestureToast('Escribe la URL de tu stream local.');
         return;
       }
       this.renderer.attachNeuralVideoStream(url);
@@ -443,25 +473,26 @@ class AuraTutorApp {
 
     this.$.btnClearChat.addEventListener('click', () => {
       this.brain.clearHistory();
+      this.analytics.resetSession();
+      this._renderAnalyticsStrip();
       this.$.chatMessages.innerHTML = '';
       this._renderHistoryOrWelcome();
     });
 
-    // Botones rápidos de comparación en vivo (Video Real LivePortrait vs Rig Anatómico WebGL)
+    // Botones rápidos de comparación en vivo
     document.querySelectorAll('[data-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const m = btn.dataset.mode;
         if (m === 'neural-video') {
           this.renderer.attachDualVideoLoops('./assets/tutor/loop_idle.mp4', './assets/tutor/loop_speaking.mp4');
-          this._showGestureToast('Modo activo: Video Real (LivePortrait)');
+          this._showGestureToast('Modo: Video Real (LivePortrait)');
         } else if (m === 'living-25d') {
           this.renderer.setMode('living-25d');
-          this._showGestureToast('Modo activo: Rig Anatómico WebGL');
+          this._showGestureToast('Modo: Rig Anatómico WebGL');
         }
       });
     });
 
-    // Botones de prueba de microexpresiones y estados humanos
     this.$.exprButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         const expr = btn.dataset.expr;
@@ -499,6 +530,41 @@ class AuraTutorApp {
     this._appendMessage('assistant', region.greeting);
   }
 
+  async toggleLiveCall() {
+    if (this.liveCallActive) {
+      this.liveCallActive = false;
+      this.$.btnCall.classList.remove('active');
+      this.$.btnCall.innerHTML = '📞 <span>Llamar</span>';
+      this.voice.stopListening();
+      this.voice.stopSpeaking();
+      this._setTutorStatus('En línea');
+      this._showGestureToast('Llamada viva finalizada');
+      return;
+    }
+
+    if (!this.voice.isRecognitionSupported()) {
+      this._showGestureToast('Tu navegador no soporta llamada por voz. Usa Chrome, Safari o Edge.');
+      return;
+    }
+
+    this.liveCallActive = true;
+    this.settings.autoSpeak = true;
+    this.$.btnCall.classList.add('active');
+    this.$.btnCall.innerHTML = '🔴 <span>Colgar</span>';
+    this._showGestureToast('Llamada viva activa: habla natural, te escucho continuamente');
+
+    // Enciende cámara automáticamente si está apagada para experiencia completa
+    if (!this.cameraActive) {
+      this.toggleCamera().catch(() => {});
+    }
+
+    try {
+      this.voice.startListening(false);
+    } catch (err) {
+      this._showGestureToast(err.message);
+    }
+  }
+
   async toggleCamera() {
     if (this.cameraActive) {
       this.vision.stop();
@@ -517,14 +583,14 @@ class AuraTutorApp {
     } catch {
       this.$.pipContainer.classList.add('hidden');
       this.$.btnCamera.classList.remove('active');
-      this.$.visionPill.textContent = 'No se pudo abrir la cámara';
-      this._showGestureToast('Activa el permiso de cámara en tu navegador para leer tus gestos.');
+      this.$.visionPill.textContent = 'Sin acceso a cámara';
+      this._showGestureToast('Activa el permiso de cámara para analizar tus gestos.');
     }
   }
 
   toggleMic() {
     if (!this.voice.isRecognitionSupported()) {
-      this._showGestureToast('Tu navegador no soporta micrófono directo. Usa Chrome o Edge.');
+      this._showGestureToast('Tu navegador no soporta micrófono directo.');
       return;
     }
 
@@ -541,6 +607,8 @@ class AuraTutorApp {
 
   _handleVisionTelemetry(t) {
     this.lastTelemetry = t;
+    this.analytics.ingestVision(t);
+    this._renderAnalyticsStrip();
 
     if (t.faceDetected) {
       this.behavior.setStudentPosition(t.faceX, t.faceY);
@@ -549,13 +617,13 @@ class AuraTutorApp {
       if (!this.voice.isSpeaking && !this.isBusy) {
         if (t.emotion === 'happy') {
           this.behavior.setEmotion('celebrate');
-          this._setAvatarEmotionLabel('Sonriendo contigo');
+          this._setAvatarEmotionLabel('Sonriendo');
         } else if (t.emotion === 'confused') {
           this.behavior.setEmotion('curious');
-          this._setAvatarEmotionLabel('Notando tu duda');
+          this._setAvatarEmotionLabel('Atenta a tu duda');
         } else if (t.emotion === 'focused') {
           this.behavior.setEmotion(this.voice.isListening ? 'listening' : 'warm');
-          this._setAvatarEmotionLabel(this.voice.isListening ? 'Escucha activa' : 'Atenta');
+          this._setAvatarEmotionLabel(this.voice.isListening ? 'Escuchando' : 'Atenta');
         }
       }
     } else {
@@ -564,7 +632,9 @@ class AuraTutorApp {
   }
 
   async _handleStudentGesture(ev) {
-    this._showGestureToast(`Gesto detectado: ${ev.label}`);
+    this.analytics.ingestGesture(ev.type);
+    this._renderAnalyticsStrip();
+    this._showGestureToast(`Gesto: ${ev.label}`);
     if (!this.settings.proactiveVision || this.isBusy) return;
 
     const region = REGIONAL_MODISMOS[this.settings.region] || REGIONAL_MODISMOS.mexico;
@@ -573,7 +643,7 @@ class AuraTutorApp {
       this.voice.stopSpeaking();
       this.behavior.setState('LISTENING');
       this.behavior.triggerNod(0.75);
-      this._setAvatarEmotionLabel('Te cede la palabra');
+      this._setAvatarEmotionLabel('Te escucha');
       await this._speakTutorLine(region.handRaisedReply, 'listening');
     } else if (ev.type === 'nod') {
       this.behavior.triggerNod(1.0);
@@ -607,22 +677,30 @@ class AuraTutorApp {
     this.isBusy = true;
 
     this._appendMessage('user', text);
+    this.analytics.ingestUserText(text);
+    this._renderAnalyticsStrip();
 
-    // Micro-pausa humana de pensamiento (desvío breve de mirada natural)
     this.behavior.setState('THINKING');
     this.behavior.setEmotion('curious');
     this.behavior.triggerNod(0.45);
     this._setTutorStatus('Pensando...');
-    this._setAvatarEmotionLabel('Elaborando idea');
+    this._setAvatarEmotionLabel('Analizando');
 
     const nonVerbal = this.lastTelemetry?.summaryForAI || '';
+    const analyticsCtx = this.analytics.buildAnalyticsContextForAI();
 
     try {
-      // Pausa orgánica mínima de 360ms para que el gesto de pensamiento se vea humano y nunca abrupto
       const [reply] = await Promise.all([
-        this.brain.ask(text, nonVerbal),
-        new Promise((r) => setTimeout(r, 360)),
+        this.brain.ask(text, nonVerbal, analyticsCtx),
+        new Promise((r) => setTimeout(r, 340)),
       ]);
+
+      // Si el cerebro detectó el nombre del estudiante, persistirlo en Ajustes
+      if (this.brain.settings.studentName && this.brain.settings.studentName !== this.settings.studentName) {
+        this.settings.studentName = this.brain.settings.studentName;
+        saveSettings(this.settings);
+        this._syncSettingsUI();
+      }
 
       this._appendMessage('assistant', reply.text);
       this.behavior.setEmotion(reply.emotion);
@@ -633,7 +711,7 @@ class AuraTutorApp {
         await this.voice.speak(reply.text);
       } else {
         this.behavior.setState('IDLE');
-        this._setTutorStatus('En línea');
+        this._setTutorStatus(this.liveCallActive ? 'En llamada' : 'En línea');
       }
     } finally {
       this.isBusy = false;
@@ -644,9 +722,9 @@ class AuraTutorApp {
     const labels = {
       master: 'Cálida',
       warm: 'Cálida',
-      listening: 'Escucha activa',
+      listening: 'Escuchando',
       speaking: 'Explicando',
-      curious: 'Empática / Curiosa',
+      curious: 'Empática',
       celebrate: 'Entusiasmada',
     };
     return labels[code] || 'Expresiva';
@@ -684,7 +762,7 @@ class AuraTutorApp {
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => {
       this.$.gestureToast.classList.remove('show');
-    }, 3600);
+    }, 3400);
   }
 }
 

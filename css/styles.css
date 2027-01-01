@@ -369,6 +369,15 @@ body {
   font-weight: 600;
 }
 
+.ctrl-call {
+  border-color: rgba(107, 230, 193, 0.35);
+}
+
+.ctrl-call.active {
+  background: linear-gradient(135deg, #ff6b7a, #e63950);
+  color: #ffffff;
+}
+
 .ctrl-btn.muted {
   opacity: 0.55;
 }
@@ -415,6 +424,39 @@ body {
   padding: 6px 10px;
   font-size: 0.76rem;
   cursor: pointer;
+}
+
+/* Barra de Analítica Cognitiva en Vivo */
+.analytics-strip {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(107, 230, 193, 0.05);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+.analytics-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.an-item {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.an-item strong {
+  color: var(--mint);
+  font-weight: 600;
+}
+
+.an-strat strong {
+  color: #ffdce6;
 }
 
 /* Chips en carrusel horizontal compacto para no robar espacio al chat */

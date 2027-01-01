@@ -197,6 +197,7 @@ export class HybridAvatarRenderer {
     this.behavior = behaviorEngine;
     this.onModeChange = onModeChange || (() => {});
     this.hasDualVideoLoops = false;
+    this.isClausePaused = false;
 
     this.gl = null;
     this.ctx2d = null;
@@ -501,6 +502,10 @@ export class HybridAvatarRenderer {
     }
   }
 
+  setClausePaused(paused) {
+    this.isClausePaused = Boolean(paused);
+  }
+
   _loop(now) {
     if (!this.running) return;
     const frame = this.behavior.step(now);
@@ -517,9 +522,22 @@ export class HybridAvatarRenderer {
         this.lamRenderer.updateBlendshapes(frame.blendshapes, frame.headPose);
       } catch (_) {}
     } else if (this.activeMode === 'neural-video' && this.hasDualVideoLoops && this.speakVideoEl) {
-      const targetOpacity = frame.state === 'SPEAKING' ? '1' : '0';
+      // Transición orgánica: cierra suavemente hacia reposo en pausas respiratorias entre frases
+      const isActivelySpeaking = frame.state === 'SPEAKING' && !this.isClausePaused;
+      const targetOpacity = isActivelySpeaking ? '1' : '0';
       if (this.speakVideoEl.style.opacity !== targetOpacity) {
         this.speakVideoEl.style.opacity = targetOpacity;
+      }
+
+      // Modulación natural de velocidad (playbackRate) para suavizar ritmo humano y evitar look repetitivo
+      const desiredIdleRate = frame.state === 'THINKING' ? 0.72 : frame.state === 'LISTENING' ? 0.88 : 0.82;
+      if (this.neuralVideoEl && Math.abs(this.neuralVideoEl.playbackRate - desiredIdleRate) > 0.05) {
+        this.neuralVideoEl.playbackRate = desiredIdleRate;
+      }
+      const jaw = frame.blendshapes.jawOpen || 0;
+      const desiredSpeakRate = isActivelySpeaking ? 0.92 + jaw * 0.22 : 0.85;
+      if (Math.abs(this.speakVideoEl.playbackRate - desiredSpeakRate) > 0.06) {
+        this.speakVideoEl.playbackRate = desiredSpeakRate;
       }
     }
 
