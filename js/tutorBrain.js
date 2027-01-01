@@ -22,6 +22,8 @@ export class TutorBrain {
     this.history = this._loadHistory();
     this.webllmEngine = null;
     this.webllmLoadedModel = null;
+    this._resolvedGeminiModel = null;
+    this._resolvedGeminiKey = null;
   }
 
   updateSettings(newSettings) {
@@ -136,12 +138,63 @@ export class TutorBrain {
     return parsed;
   }
 
+  async _resolveActiveGeminiModel(apiKey) {
+    if (this._resolvedGeminiModel && this._resolvedGeminiKey === apiKey) {
+      return this._resolvedGeminiModel;
+    }
+
+    try {
+      const listRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+      );
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        const candidates = (listData.models || [])
+          .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map((m) => (m.name || '').replace(/^models\//, ''))
+          .filter((name) => name.includes('gemini') && !/(embedding|imagen|veo|tts|audio|robotics|computer-use)/i.test(name));
+
+        // Priorizar siempre el modelo Flash estable/más reciente disponible en la clave gratuita
+        const score = (name) => {
+          let s = 0;
+          if (name.includes('flash')) s += 50;
+          if (name.includes('flash-latest')) s += 30;
+          if (/gemini-3(\.\d+)?-flash/i.test(name)) s += 45;
+          if (/gemini-2\.5-flash-lite/i.test(name)) s += 20;
+          if (/gemini-2\.0-flash/i.test(name)) s += 15;
+          if (name.includes('lite')) s += 5;
+          if (name.includes('pro')) s += 10;
+          if (name.includes('exp') || name.includes('preview')) s -= 6;
+          if (name.includes('thinking')) s -= 12;
+          return s;
+        };
+
+        candidates.sort((a, b) => score(b) - score(a));
+        if (candidates.length > 0) {
+          this._resolvedGeminiModel = candidates[0];
+          this._resolvedGeminiKey = apiKey;
+          this.onEngineProgress(`Gemini conectado: ${candidates[0]}`);
+          return candidates[0];
+        }
+      }
+    } catch (err) {
+      console.warn('[TutorBrain] No se pudo listar modelos Gemini:', err);
+    }
+
+    return 'gemini-flash-latest';
+  }
+
   async _askGeminiFree(combinedContext, imageAttachment = null) {
     const apiKey = (this.settings.geminiApiKey || '').trim();
     if (!apiKey) {
-      throw new Error('Falta tu clave gratuita de Google AI Studio en Ajustes (se obtiene gratis en aistudio.google.com).');
+      throw new Error('Falta tu clave gratuita de Google AI Studio en Mente y Voz.');
     }
-    const model = this.settings.geminiModel || 'gemini-2.5-flash';
+
+    const model =
+      this.settings.geminiModel && this.settings.geminiModel !== 'auto' && this.settings.geminiModel !== 'gemini-2.5-flash'
+        ? this.settings.geminiModel
+        : await this._resolveActiveGeminiModel(apiKey);
+
     const systemPrompt = buildTutorSystemPrompt(this.settings, combinedContext);
 
     const recent = this.history.slice(-14);
@@ -161,24 +214,36 @@ export class TutorBrain {
       };
     });
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          generationConfig: { temperature: 0.78, maxOutputTokens: 360 },
-        }),
+    const callModel = async (targetModel) =>
+      fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig: { temperature: 0.78, maxOutputTokens: 360 },
+          }),
+        }
+      );
+
+    let res = await callModel(model);
+    if (res.status === 404) {
+      // Auto-recuperación instantánea si Google rotó el nombre del modelo
+      this._resolvedGeminiModel = null;
+      const freshModel = await this._resolveActiveGeminiModel(apiKey);
+      if (freshModel && freshModel !== model) {
+        res = await callModel(freshModel);
       }
-    );
+    }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      throw new Error(`Gemini API (${res.status}): ${errText.slice(0, 90)}`);
+      throw new Error(`Gemini API (${res.status}): ${errText.slice(0, 120)}`);
     }
     const data = await res.json();
+    this.onEngineProgress('');
     return data.candidates?.[0]?.content?.parts?.[0]?.text || '[warm] ¡Qué interesante! Cuéntame un poco más.';
   }
 

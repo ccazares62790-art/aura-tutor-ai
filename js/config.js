@@ -113,7 +113,7 @@ export const DEFAULT_TUTOR_SETTINGS = {
   neuralStreamUrl: '',
   aiEngine: 'smart-offline', // 'smart-offline' | 'gemini-free' | 'groq-free' | 'webllm' | 'ollama'
   geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'auto',
   groqApiKey: '',
   groqModel: 'llama-3.3-70b-versatile',
   groqVisionModel: 'meta-llama/llama-4-scout-17b-16e-instruct',

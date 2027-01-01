@@ -20,7 +20,7 @@ import { AutonomousVadEngine } from './vadEngine.js';
 import { AutonomousLifeDirector } from './autonomousDirector.js';
 import { VisionEngine } from './visionEngine.js';
 import { VoiceEngine } from './voiceEngine.js';
-import { TutorBrain } from './tutorBrain.js';
+import { TutorBrain } from './tutorBrain.js?v=41';
 
 const SETTINGS_KEY = 'aura_tutor_settings_v5';
 
