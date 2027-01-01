@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sofía — Tutora Humana Digital IA Híbrida ($0)</title>
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Escenario Visual Híbrido (2.5D Universal / LAM 3DGS / Video Neural GPU) -->
+      <main class="stage">
+        <canvas id="avatarCanvas" aria-label="Rostro vivo interactivo de la Tutora"></canvas>
+        <div id="lamContainer" class="lam-stage hidden" aria-label="Avatar 3D Gaussian Splatting LAM"></div>
+        <video id="neuralVideo" class="neural-video hidden" autoplay playsinline></video>
+
+        <!-- HUD Superior -->
+        <header class="top-hud">
+          <div class="identity-card">
+            <span class="live-dot" aria-hidden="true"></span>
+            <div class="identity-meta">
+              <h1 id="tutorNameDisplay">Sofía</h1>
+              <div class="identity-sub">
+                <span id="tutorStatusBadge">En línea</span>
+                <span>•</span>
+                <span id="rendererBadge">Iniciando motor híbrido...</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-pills">
+            <span id="tutorEmotionPill" class="pill pill-accent">Cálida</span>
+            <span id="visionPill" class="pill">Cámara apagada</span>
+          </div>
+        </header>
+
+        <!-- Telemetría Biomecánica en Vivo (52 Canales ARKit + Estados Humanos) -->
+        <section id="bioHud" class="bio-hud" aria-label="Estado biomecánico en vivo">
+          <div class="bio-title">
+            <span>Estado Humano</span>
+            <strong id="bioStateLabel">REPOSO VIVO</strong>
+          </div>
+          <div class="bio-meters">
+            <div class="meter-row">
+              <span>Boca / Fonemas</span>
+              <div class="meter-track"><div id="barJaw" class="meter-fill"></div></div>
+            </div>
+            <div class="meter-row">
+              <span>Sonrisa Duchenne</span>
+              <div class="meter-track"><div id="barSmile" class="meter-fill mint"></div></div>
+            </div>
+            <div class="meter-row">
+              <span>Parpadeo Ocular</span>
+              <div class="meter-track"><div id="barBlink" class="meter-fill"></div></div>
+            </div>
+            <div class="meter-row">
+              <span>Respiración</span>
+              <div class="meter-track"><div id="barBreath" class="meter-fill mint"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Toast de gestos detectados -->
+        <div id="gestureToast" class="gesture-toast" role="status" aria-live="polite"></div>
+
+        <!-- Cámara PiP del estudiante (100% local y privado) -->
+        <div id="pipContainer" class="pip-container hidden">
+          <video id="studentVideo" playsinline muted></video>
+          <div id="pipBadge" class="pip-badge">Iniciando visión...</div>
+        </div>
+
+        <!-- Subtítulos conversacionales -->
+        <div id="interimSubtitle" class="subtitle-box" aria-live="polite"></div>
+
+        <!-- Barra de controles en vivo -->
+        <nav class="stage-controls" aria-label="Controles de sesión">
+          <button id="btnCamera" class="ctrl-btn" type="button" title="Activar cámara y detección de gestos">
+            📷 <span>Verme</span>
+          </button>
+          <button id="btnMic" class="ctrl-btn" type="button" title="Hablar con la Tutora">
+            🎙️ <span>Hablar</span>
+          </button>
+          <button id="btnMute" class="ctrl-btn" type="button" title="Activar o silenciar voz de la Tutora">
+            🔊 <span>Voz</span>
+          </button>
+          <button id="btnSettings" class="ctrl-btn" type="button" title="Configurar modo híbrido, LAM 3D, ONNX, modismos e IA gratuita">
+            ⚙️ <span>Ajustes</span>
+          </button>
+        </nav>
+      </main>
+
+      <!-- Panel Lateral de Tutoría y Microexpresiones -->
+      <aside class="side-panel">
+        <div class="side-header">
+          <div>
+            <h2>Sesión de Tutoría</h2>
+            <small>Motor Híbrido $0 · 52 canales ARKit · Voz y Gestos</small>
+          </div>
+          <button id="btnClearChat" class="icon-btn" type="button" title="Reiniciar conversación">
+            Limpiar
+          </button>
+        </div>
+
+        <div class="expr-bar">
+          <span>Probar comportamientos y microexpresiones</span>
+          <button class="expr-chip" type="button" data-expr="warm">😊 Cálida</button>
+          <button class="expr-chip" type="button" data-expr="listening">👂 Escuchando</button>
+          <button class="expr-chip" type="button" data-expr="thinking">💭 Pensando</button>
+          <button class="expr-chip" type="button" data-expr="curious">🤔 Empática</button>
+          <button class="expr-chip" type="button" data-expr="celebrate">✨ ¡Genial!</button>
+          <button class="expr-chip" type="button" data-expr="blink">👁️ Parpadear</button>
+          <button class="expr-chip" type="button" data-expr="nod">🙂 Asentir</button>
+        </div>
+
+        <div id="engineProgress" class="engine-banner hidden"></div>
+
+        <section id="chatMessages" class="chat-messages" aria-label="Historial de conversación"></section>
+
+        <form id="textForm" class="chat-form">
+          <input
+            id="textInput"
+            type="text"
+            placeholder="Escribe o pulsa 🎙️ Hablar..."
+            autocomplete="off"
+          />
+          <button class="send-btn" type="submit">Enviar</button>
+        </form>
+      </aside>
+    </div>
+
+    <!-- Modal de Configuración (Modo Híbrido, Opción A: LAM 3DGS + ONNX wav2arkit, Personalidad e IA $0) -->
+    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Configuración de la Tutora">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Configuración Híbrida de la Tutora ($0)</h3>
+          <button id="btnCloseSettings" class="icon-btn" type="button">Cerrar ✕</button>
+        </div>
+
+        <div id="hwReportBox" class="helper-box">Detectando GPU y capacidades del navegador...</div>
+
+        <div class="field-group">
+          <label for="selectVisualMode">Motor Visual Híbrido (100% Gratis)</label>
+          <select id="selectVisualMode">
+            <option value="auto">Auto-Híbrido (Elige lo mejor para tu GPU/navegador)</option>
+            <option value="living-25d">Retrato Vivo 2.5D (Nano Banana — Universal en todo equipo)</option>
+            <option value="lam-3dgs">Opción A: LAM 3D Gaussian Splatting (WebGL/WebGPU 3D real)</option>
+            <option value="neural-video">Opción B: Video Neural Local (OpenAvatarChat / MuseTalk)</option>
+          </select>
+        </div>
+
+        <!-- Herramientas Opción A: LAM 3DGS + ONNX wav2arkit -->
+        <div id="lamFields" class="tool-section">
+          <div class="helper-box">
+            <strong>Herramientas Opción A (100% Web $0):</strong><br/>
+            • <strong>LAM 3DGS:</strong> Carga tu archivo <code>tutor_3dgs.zip</code> generado gratis en Colab desde nuestra foto V4 (ver <code>pipeline-3d-liveportrait/GUIA_LAM_3D_GRATIS.md</code>).<br/>
+            • <strong>ONNX wav2arkit:</strong> Opcionalmente carga <code>wav2arkit_cpu.onnx</code> para inferencia neural de audio a 52 blendshapes directo en el navegador.
+          </div>
+          <div class="field-group">
+            <label for="inputLamZip">Cargar Avatar 3D LAM (.zip)</label>
+            <input id="inputLamZip" type="file" accept=".zip,.ply,.splat" />
+          </div>
+          <div class="field-group">
+            <label for="inputOnnxFile">Cargar Modelo Neural Audio→ARKit (.onnx opcional)</label>
+            <input id="inputOnnxFile" type="file" accept=".onnx" />
+          </div>
+        </div>
+
+        <!-- Herramientas Opción B: OpenAvatarChat / LiveTalking / MuseTalk -->
+        <div id="neuralFields" class="tool-section hidden">
+          <div class="helper-box">
+            <strong>Opción B (PC con GPU NVIDIA 8GB+):</strong> Conecta tu stream local de
+            <strong>OpenAvatarChat</strong> o <strong>LiveTalking + MuseTalk 1.5</strong> para cuerpo y manos en video real. Si se desconecta, regresa sola al modo web sin cortarse.
+          </div>
+          <div class="field-group">
+            <label for="inputNeuralUrl">URL del Stream de Video Local</label>
+            <input id="inputNeuralUrl" type="text" placeholder="http://localhost:8010/stream" />
+          </div>
+          <button id="btnConnectNeural" class="primary-action" type="button">
+            Conectar Video Neural Local
+          </button>
+        </div>
+
+        <hr class="modal-sep" />
+
+        <div class="field-group">
+          <label for="inputTutorName">Nombre de la Tutora</label>
+          <input id="inputTutorName" type="text" placeholder="Ej. Sofía" />
+        </div>
+
+        <div class="field-group">
+          <label for="inputStudentName">Tu nombre (para que te hable cercano)</label>
+          <input id="inputStudentName" type="text" placeholder="Opcional" />
+        </div>
+
+        <div class="field-group">
+          <label for="selectSubject">Materia o especialidad</label>
+          <select id="selectSubject"></select>
+        </div>
+
+        <div class="field-group">
+          <label for="selectRegion">Modismos y acento regional</label>
+          <select id="selectRegion"></select>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="checkProactiveVision" type="checkbox" checked />
+          <span>Reaccionar automáticamente a mis gestos (duda, mano levantada, pulgar arriba)</span>
+        </label>
+
+        <label class="checkbox-row">
+          <input id="checkShowBioHud" type="checkbox" checked />
+          <span>Mostrar monitor biomecánico en vivo (52 canales ARKit)</span>
+        </label>
+
+        <div class="field-group">
+          <label for="selectEngine">Cerebro de IA (todos 100% gratuitos)</label>
+          <select id="selectEngine">
+            <option value="smart-offline">Tutor Instantáneo Integrado (0 descargas, $0)</option>
+            <option value="webllm">WebLLM en Navegador (IA Open-Source con WebGPU, $0)</option>
+            <option value="ollama">Ollama Local en tu PC (Máxima inteligencia, $0)</option>
+          </select>
+        </div>
+
+        <div id="webllmFields" class="hidden">
+          <div class="helper-box">
+            <strong>WebLLM ($0):</strong> Descarga una sola vez <code>Qwen2.5-1.5B</code> a tu navegador y corre gratis en tu GPU sin pagar nada ni salir de tu dispositivo.
+          </div>
+          <button id="btnLoadWebLLM" class="primary-action" type="button">
+            Descargar / Activar IA Local en Navegador
+          </button>
+        </div>
+
+        <div id="ollamaFields" class="hidden">
+          <div class="helper-box">
+            <strong>Ollama Local ($0):</strong> Ejecuta Ollama gratis en tu PC con CORS habilitado
+            (<code>OLLAMA_ORIGINS=*</code>) y usa modelos como <code>qwen2.5:3b</code> o <code>gemma3</code>.
+          </div>
+          <div class="field-group">
+            <label for="inputOllamaUrl">URL de Ollama</label>
+            <input id="inputOllamaUrl" type="text" placeholder="http://localhost:11434" />
+          </div>
+          <div class="field-group">
+            <label for="inputOllamaModel">Modelo Ollama</label>
+            <input id="inputOllamaModel" type="text" placeholder="qwen2.5:3b" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
