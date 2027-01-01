@@ -10,6 +10,8 @@
  * - Ranking inteligente de voces neuronales femeninas en español (Edge Natural / iOS / Chrome).
  */
 
+import { normalizeMexicanSpeechText } from './mexicanProsody.js?v=43';
+
 export class VoiceEngine {
   constructor({
     onTranscript,
@@ -19,6 +21,7 @@ export class VoiceEngine {
     onSpeakEnd,
     onWordBoundary,
     onClausePause,
+    onVoicesLoaded,
   }) {
     this.onTranscript = onTranscript || (() => {});
     this.onInterim = onInterim || (() => {});
@@ -27,10 +30,12 @@ export class VoiceEngine {
     this.onSpeakEnd = onSpeakEnd || (() => {});
     this.onWordBoundary = onWordBoundary || (() => {});
     this.onClausePause = onClausePause || (() => {});
+    this.onVoicesLoaded = onVoicesLoaded || (() => {});
 
     this.locale = 'es-MX';
-    this.rate = 1.02;
-    this.pitch = 1.04;
+    this.rate = 0.99;
+    this.pitch = 1.02;
+    this.preferredVoiceName = '';
     this.recognition = null;
     this.isListening = false;
     this.isSpeaking = false;
@@ -44,15 +49,54 @@ export class VoiceEngine {
     if (!('speechSynthesis' in window)) return;
     const refresh = () => {
       this.availableVoices = window.speechSynthesis.getVoices() || [];
+      this.onVoicesLoaded(this.getRankedSpanishVoices());
     };
     refresh();
     window.speechSynthesis.onvoiceschanged = refresh;
   }
 
-  setConfig({ locale, rate, pitch }) {
+  setConfig({ locale, rate, pitch, preferredVoiceName }) {
     if (locale) this.locale = locale;
     if (typeof rate === 'number') this.rate = rate;
     if (typeof pitch === 'number') this.pitch = pitch;
+    if (typeof preferredVoiceName === 'string') this.preferredVoiceName = preferredVoiceName;
+  }
+
+  getRankedSpanishVoices() {
+    const voices = this.availableVoices.length
+      ? this.availableVoices
+      : window.speechSynthesis?.getVoices?.() || [];
+
+    const spanishVoices = voices.filter((v) => v.lang?.toLowerCase().startsWith('es'));
+    if (!spanishVoices.length) return [];
+
+    const preferredMxHints = [
+      'dalia', 'paulina', 'angelica', 'sabina', 'larissa', 'renata', 'nur',
+      'paloma', 'monica', 'mónica', 'marisol', 'salome', 'elena', 'sofia', 'siri',
+    ];
+    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    const scoreVoice = (v) => {
+      let score = 0;
+      const name = (v.name || '').toLowerCase();
+      const lang = (v.lang || '').toLowerCase();
+      if (lang === this.locale.toLowerCase()) score += 65;
+      else if (lang === 'es-mx') score += 55;
+      else if (lang === 'es-419' || lang === 'es-us') score += 35;
+      else if (lang.startsWith('es-')) score += 15;
+
+      // Dalia Online Natural de Microsoft Edge es la voz mexicana gratuita más natural
+      if (name.includes('dalia') && (name.includes('natural') || name.includes('online'))) score += 110;
+      if (isIOS && v.localService) score += 55;
+      if (!isIOS && (name.includes('natural') || name.includes('online'))) score += 65;
+      if (name.includes('enhanced') || name.includes('premium') || name.includes('mejorada') || name.includes('siri')) score += 50;
+      if (name.includes('google')) score += 30;
+      if (preferredMxHints.some((h) => name.includes(h))) score += 28;
+      if (/(jorge|diego|pablo|raul|carlos|juan|alvaro|tomas|eddy|reed|rocko|sandy|shelley|compact)/i.test(name)) score -= 55;
+      return score;
+    };
+
+    return [...spanishVoices].sort((a, b) => scoreVoice(b) - scoreVoice(a));
   }
 
   isRecognitionSupported() {
@@ -130,39 +174,14 @@ export class VoiceEngine {
   }
 
   _pickBestSpanishVoice() {
-    const voices = this.availableVoices.length
-      ? this.availableVoices
-      : window.speechSynthesis?.getVoices?.() || [];
+    const ranked = this.getRankedSpanishVoices();
+    if (!ranked.length) return (this.availableVoices[0] || null);
 
-    const spanishVoices = voices.filter((v) => v.lang?.toLowerCase().startsWith('es'));
-    if (!spanishVoices.length) return voices[0] || null;
-
-    const preferredFemaleHints = [
-      'paulina', 'monica', 'mónica', 'marisol', 'dalia', 'paloma', 'salome',
-      'elena', 'elvira', 'sofia', 'sabina', 'laura', 'helena', 'lucia', 'maria',
-      'carmen', 'angelica', 'siri', 'google español', 'natural', 'enhanced',
-    ];
-
-    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-
-    const scoreVoice = (v) => {
-      let score = 0;
-      const name = (v.name || '').toLowerCase();
-      const lang = (v.lang || '').toLowerCase();
-      if (lang === this.locale.toLowerCase()) score += 45;
-      else if (lang.startsWith('es-')) score += 20;
-      // En iOS priorizar voces locales instaladas (localService=true) porque voces remotas a veces quedan mudas en WebKit
-      if (isIOS && v.localService) score += 60;
-      if (!isIOS && (name.includes('natural') || name.includes('online'))) score += 50;
-      if (name.includes('enhanced') || name.includes('premium') || name.includes('siri')) score += 35;
-      if (name.includes('google')) score += 25;
-      if (preferredFemaleHints.some((h) => name.includes(h))) score += 30;
-      if (/(jorge|diego|pablo|raul|carlos|juan|alvaro|tomas|eddy|reed|rocko|sandy|shelley)/i.test(name)) score -= 50;
-      return score;
-    };
-
-    spanishVoices.sort((a, b) => scoreVoice(b) - scoreVoice(a));
-    return spanishVoices[0];
+    if (this.preferredVoiceName) {
+      const exact = ranked.find((v) => v.name === this.preferredVoiceName);
+      if (exact) return exact;
+    }
+    return ranked[0];
   }
 
   /**
@@ -230,13 +249,7 @@ export class VoiceEngine {
       if (myToken !== this._speechAbortToken) return;
     }
 
-    const cleanText = text
-      .replace(/\[[^\]]+\]/g, '')
-      .replace(/\[\[PIZARRA:[\s\S]*?\]\]/gi, '')
-      .replace(/[*_`#]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-
+    const cleanText = normalizeMexicanSpeechText(text);
     if (!cleanText) return;
 
     const clauses = this._splitIntoProsodicClauses(cleanText);

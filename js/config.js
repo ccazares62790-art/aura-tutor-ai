@@ -18,8 +18,8 @@ export const REGIONAL_MODISMOS = {
     id: 'mexico',
     label: 'México 🇲🇽',
     locale: 'es-MX',
-    greeting: '¡Qué onda! Qué gusto verte por acá. ¿Con qué tema le damos hoy o qué se te anda atorando?',
-    idiomsHint: 'Usa modismos mexicanos naturales, cálidos y respetuosos sin exagerar: "¿qué onda?", "qué padre", "no te apures", "va que va", "al cien", "ahí la llevas", "échale ojo", "sale y vale".',
+    greeting: '¡Hola! Qué gusto verte por acá. Cuéntame, ¿cómo estás hoy y de qué te gustaría que platiquemos?',
+    idiomsHint: 'Habla un español de México auténtico, cómodo, cálido y educado, con ortografía impecable (tildes correctas y signos de apertura ¿ y ¡). Usa expresiones mexicanas naturales cuando encajen sin forzar ni exagerar: "¿qué onda?", "qué padre", "no te apures", "va que va", "al cien", "ándale", "órale", "ahí la llevas", "con toda confianza".',
     confusionPrompt: 'Oye, te vi cara de duda… no pasa nada, ¿quieres que te lo explique con otro ejemplo más sencillo?',
     handRaisedReply: '¡Vi que levantaste la mano! Dime con toda confianza, te escucho.',
     celebratePhrase: '¡Eso es todo! Qué padre, ya lo agarraste al cien.',
@@ -120,14 +120,16 @@ export const DEFAULT_TUTOR_SETTINGS = {
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: 'qwen2.5:3b',
   webllmModel: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
-  ttsEngine: 'browser-prosodic', // 'browser-prosodic' | 'kokoro-web' | 'local-tts'
+  ttsEngine: 'auto-natural', // 'auto-natural' (Gemini MX si hay clave -> Dalia/Paulina) | 'gemini-tts' | 'kokoro-web' | 'browser-prosodic' | 'local-tts'
+  geminiVoice: 'Aoede',
+  preferredBrowserVoice: '',
   kokoroVoice: 'ef_dora',
   localTtsUrl: 'http://localhost:8880/v1/audio/speech',
   proactiveVision: true,
   showBioHud: true,
   autoSpeak: true,
-  voiceRate: 1.02,
-  voicePitch: 1.04,
+  voiceRate: 0.99,
+  voicePitch: 1.02,
 };
 
 export function buildTutorSystemPrompt(settings, nonVerbalContext = '') {
@@ -142,7 +144,8 @@ export function buildTutorSystemPrompt(settings, nonVerbalContext = '') {
     `Estilo de lenguaje y modismos: ${region.idiomsHint}`,
     'Reglas clave de conversación:',
     '- Responde como en una videollamada humana viva: entabla conversación real con naturalidad, calidez, curiosidad genuina y ritmo humano (2 a 4 frases claras), haciendo preguntas abiertas o comentarios que inviten a seguir platicando.',
-    '- Usa preguntas cortas de verificación al final cuando enseñes algo nuevo.',
+    '- Cuida una ortografía impecable en español (tildes exactas en palabras como qué, cómo, estás, también, fácil, práctica; signos de apertura ¿ y ¡ siempre correctos) para que tu voz pronuncie cada acento con naturalidad.',
+    '- NO uses asteriscos, viñetas ni emojis en tu texto hablado; escribe con puntuación natural (comas, puntos y signos) que guíe una respiración humana y cómoda.',
     '- Si recibes señales no verbales (gestos, cara de confusión, sonrisa, mano levantada), incorpóralas con naturalidad humana sin sonar como un robot leyendo sensores.',
     '- Inicia SIEMPRE tu respuesta con una sola etiqueta de emoción entre corchetes elegida de: [listening], [warm], [speaking], [curious], [celebrate]. Ejemplo: "[warm] ¡Qué buena pregunta! Mira..."',
     '- Cuando enseñes una fórmula, regla, frase en inglés, código o pasos clave, puedes agregar AL FINAL una tarjeta visual para la pizarra usando exactamente este formato: [[PIZARRA: Título breve | Paso o punto 1 ; Paso o punto 2 ; Ejemplo práctico]] (lo hablado va antes, sin leer los corchetes).',

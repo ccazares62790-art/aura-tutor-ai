@@ -158,13 +158,36 @@
           </div>
 
           <div class="field-group">
-            <label for="selectTtsEngine">Voz Humana ($0)</label>
+            <label for="selectTtsEngine">Voz Humana Natural — Español de México ($0)</label>
             <select id="selectTtsEngine">
-              <option value="browser-prosodic">Voz Prosódica Instantánea</option>
-              <option value="kokoro-web">🎙️ Voz Neuronal Kokoro-82M Español (ef_dora)</option>
+              <option value="auto-natural">✨ Auto Natural MX (Voz Humana Gemini → Dalia/Paulina)</option>
+              <option value="gemini-tts">✨ Voz Humana Gemini México (Cálida, cero robot, $0)</option>
+              <option value="kokoro-web">🎙️ Voz Neuronal Kokoro-82M (Local en navegador, $0)</option>
+              <option value="browser-prosodic">🗣️ Voz Natural del Dispositivo (Dalia MX / Paulina)</option>
               <option value="local-tts">Servidor TTS Neuronal Local</option>
             </select>
           </div>
+
+          <div id="geminiVoiceFields">
+            <div class="field-group">
+              <label for="selectGeminiVoice">Tono de voz humana (Gemini México)</label>
+              <select id="selectGeminiVoice"></select>
+            </div>
+          </div>
+
+          <div id="browserVoiceFields">
+            <div class="field-group">
+              <label for="selectBrowserVoice">Voz en español instalada en este dispositivo</label>
+              <select id="selectBrowserVoice">
+                <option value="">Automática (Mejor voz mexicana disponible)</option>
+              </select>
+            </div>
+            <div class="helper-box">
+              Tip para voz súper cómoda en <strong>iPhone/iPad</strong>: en Ajustes → Accesibilidad → Contenido leído → Voces → Español (México), descarga gratis <strong>Paulina (Mejorada)</strong>. En <strong>Windows</strong>, abre Sofía en <strong>Microsoft Edge</strong> para usar gratis <strong>Microsoft Dalia Natural (México)</strong>.
+            </div>
+          </div>
+
+          <button id="btnTestVoice" class="primary-action" type="button">🔊 Probar voz en español de México</button>
 
           <div id="kokoroFields" class="hidden">
             <button id="btnLoadKokoro" class="primary-action" type="button">Activar Voz Neuronal Kokoro ($0)</button>
@@ -234,6 +257,6 @@
       </aside>
     </div>
 
-    <script type="module" src="./js/app.js?v=42"></script>
+    <script type="module" src="./js/app.js?v=43"></script>
   </body>
 </html>

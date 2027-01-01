@@ -10,7 +10,7 @@
  * 5. "smart-offline": Motor Socrático Analítico mejorado (funciona al instante sin clave).
  */
 
-import { REGIONAL_MODISMOS, SUBJECT_PRESETS, buildTutorSystemPrompt } from './config.js';
+import { REGIONAL_MODISMOS, SUBJECT_PRESETS, buildTutorSystemPrompt } from './config.js?v=43';
 
 const WEBLLM_CDN = 'https://esm.run/@mlc-ai/web-llm';
 const MEMORY_KEY = 'aura_tutor_memory_v2';
