@@ -192,8 +192,10 @@ export class HybridAvatarRenderer {
     this.canvas = canvas;
     this.lamContainer = lamContainer;
     this.neuralVideoEl = neuralVideoEl;
+    this.speakVideoEl = document.getElementById('neuralVideoSpeak');
     this.behavior = behaviorEngine;
     this.onModeChange = onModeChange || (() => {});
+    this.hasDualVideoLoops = false;
 
     this.gl = null;
     this.ctx2d = null;
@@ -229,9 +231,13 @@ export class HybridAvatarRenderer {
       if (!ok) this.setMode('living-25d');
     } else {
       // Detectar automáticamente si existen micro-videos reales en assets/tutor/loop_idle.mp4
-      const hasRealLoop = await this._probeLocalVideoLoop();
+      const hasRealLoop = await this._probeLocalVideoLoop('./assets/tutor/loop_idle.mp4');
       if (hasRealLoop) {
-        this.attachNeuralVideoStream('./assets/tutor/loop_idle.mp4', true);
+        const hasSpeakLoop = await this._probeLocalVideoLoop('./assets/tutor/loop_speaking.mp4');
+        this.attachDualVideoLoops(
+          './assets/tutor/loop_idle.mp4',
+          hasSpeakLoop ? './assets/tutor/loop_speaking.mp4' : './assets/tutor/loop_idle.mp4'
+        );
       } else {
         this.setMode('living-25d');
       }
@@ -247,9 +253,9 @@ export class HybridAvatarRenderer {
     window.removeEventListener('resize', this._handleResize);
   }
 
-  async _probeLocalVideoLoop() {
+  async _probeLocalVideoLoop(path = './assets/tutor/loop_idle.mp4') {
     try {
-      const res = await fetch('./assets/tutor/loop_idle.mp4', { method: 'HEAD' });
+      const res = await fetch(path, { method: 'HEAD' });
       return res.ok;
     } catch {
       return false;
@@ -379,6 +385,9 @@ export class HybridAvatarRenderer {
     this.canvas.classList.toggle('hidden', mode !== 'living-25d');
     this.lamContainer.classList.toggle('hidden', mode !== 'lam-3dgs');
     this.neuralVideoEl.classList.toggle('hidden', mode !== 'neural-video');
+    if (this.speakVideoEl) {
+      this.speakVideoEl.classList.toggle('hidden', mode !== 'neural-video' || !this.hasDualVideoLoops);
+    }
 
     const labels = {
       'living-25d': 'Rig Anatómico WebGL',
@@ -411,6 +420,34 @@ export class HybridAvatarRenderer {
     } catch (err) {
       console.warn('[HybridRenderer] Fallback a Rig Anatómico WebGL:', err);
       this.setMode('living-25d', 'Rig Anatómico WebGL');
+      return false;
+    }
+  }
+
+  attachDualVideoLoops(idleUrl, speakUrl) {
+    try {
+      this.neuralVideoEl.muted = true;
+      this.neuralVideoEl.loop = true;
+      this.neuralVideoEl.srcObject = null;
+      this.neuralVideoEl.src = idleUrl;
+      this.neuralVideoEl.play().catch(() => {});
+
+      if (this.speakVideoEl && speakUrl) {
+        this.speakVideoEl.muted = true;
+        this.speakVideoEl.loop = true;
+        this.speakVideoEl.src = speakUrl;
+        this.speakVideoEl.style.opacity = '0';
+        this.speakVideoEl.play().catch(() => {});
+        this.hasDualVideoLoops = true;
+      } else {
+        this.hasDualVideoLoops = false;
+      }
+
+      this.setMode('neural-video', 'Video Real (LivePortrait)');
+      return true;
+    } catch (err) {
+      console.warn('[HybridRenderer] Error cargando videos reales:', err);
+      this.setMode('living-25d');
       return false;
     }
   }
@@ -464,6 +501,11 @@ export class HybridAvatarRenderer {
       try {
         this.lamRenderer.updateBlendshapes(frame.blendshapes, frame.headPose);
       } catch (_) {}
+    } else if (this.activeMode === 'neural-video' && this.hasDualVideoLoops && this.speakVideoEl) {
+      const targetOpacity = frame.state === 'SPEAKING' ? '1' : '0';
+      if (this.speakVideoEl.style.opacity !== targetOpacity) {
+        this.speakVideoEl.style.opacity = targetOpacity;
+      }
     }
 
     this.rafId = requestAnimationFrame(this._loop);

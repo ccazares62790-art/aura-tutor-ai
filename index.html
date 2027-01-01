@@ -12,7 +12,8 @@
       <main class="stage">
         <canvas id="avatarCanvas" aria-label="Rostro vivo interactivo de la Tutora"></canvas>
         <div id="lamContainer" class="lam-stage hidden" aria-label="Avatar 3D Gaussian Splatting LAM"></div>
-        <video id="neuralVideo" class="neural-video hidden" autoplay playsinline></video>
+        <video id="neuralVideo" class="neural-video hidden" autoplay playsinline muted loop></video>
+        <video id="neuralVideoSpeak" class="neural-video neural-video-speak hidden" autoplay playsinline muted loop></video>
 
         <!-- HUD Superior -->
         <header class="top-hud">
@@ -165,14 +166,22 @@
           </div>
         </div>
 
-        <!-- Herramientas Opción B: OpenAvatarChat / LiveTalking / MuseTalk -->
+        <!-- Herramientas Opción B: Videos Reales LivePortrait o Stream GPU Local -->
         <div id="neuralFields" class="tool-section hidden">
           <div class="helper-box">
-            <strong>Opción B (PC con GPU NVIDIA 8GB+):</strong> Conecta tu stream local de
-            <strong>OpenAvatarChat</strong> o <strong>LiveTalking + MuseTalk 1.5</strong> para cuerpo y manos en video real. Si se desconecta, regresa sola al modo web sin cortarse.
+            <strong>Videos Reales (100% Gratis con LivePortrait en Colab o Stream GPU):</strong><br/>
+            Carga <code>loop_idle.mp4</code> (escuchando/respirando) y <code>loop_speaking.mp4</code> (hablando) generados gratis desde nuestra foto V4 para ver movimiento corporal y facial real, o conecta un stream local de OpenAvatarChat.
           </div>
           <div class="field-group">
-            <label for="inputNeuralUrl">URL del Stream de Video Local</label>
+            <label for="inputVideoIdle">Cargar Video Real Reposo/Escucha (loop_idle.mp4)</label>
+            <input id="inputVideoIdle" type="file" accept="video/mp4,video/webm" />
+          </div>
+          <div class="field-group">
+            <label for="inputVideoSpeak">Cargar Video Real Hablando (loop_speaking.mp4 opcional)</label>
+            <input id="inputVideoSpeak" type="file" accept="video/mp4,video/webm" />
+          </div>
+          <div class="field-group">
+            <label for="inputNeuralUrl">O URL de Stream GPU Local (OpenAvatarChat / LiveTalking)</label>
             <input id="inputNeuralUrl" type="text" placeholder="http://localhost:8010/stream" />
           </div>
           <button id="btnConnectNeural" class="primary-action" type="button">

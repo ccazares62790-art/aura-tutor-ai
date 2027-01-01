@@ -58,6 +58,11 @@ body {
   object-fit: cover;
 }
 
+.neural-video-speak {
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
 /* Barra superior ultra-compacta de una sola línea: NUNCA tapa la cara */
 .top-hud {
   position: absolute;

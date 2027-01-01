@@ -96,6 +96,8 @@ class AuraTutorApp {
       selectVisualMode: document.getElementById('selectVisualMode'),
       inputLamZip: document.getElementById('inputLamZip'),
       inputOnnxFile: document.getElementById('inputOnnxFile'),
+      inputVideoIdle: document.getElementById('inputVideoIdle'),
+      inputVideoSpeak: document.getElementById('inputVideoSpeak'),
       inputNeuralUrl: document.getElementById('inputNeuralUrl'),
       btnConnectNeural: document.getElementById('btnConnectNeural'),
       lamFields: document.getElementById('lamFields'),
@@ -394,6 +396,26 @@ class AuraTutorApp {
       if (ok) {
         this._showGestureToast(`ONNX wav2arkit activo: ${file.name}`);
       }
+    });
+
+    // Cargar videos reales LivePortrait (.mp4) directo desde el dispositivo para comparar al instante
+    let localIdleUrl = null;
+    let localSpeakUrl = null;
+    this.$.inputVideoIdle.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      localIdleUrl = URL.createObjectURL(file);
+      this.renderer.attachDualVideoLoops(localIdleUrl, localSpeakUrl || localIdleUrl);
+      this._showGestureToast(`Video real cargado: ${file.name}`);
+      this.$.settingsModal.classList.add('hidden');
+    });
+    this.$.inputVideoSpeak.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      localSpeakUrl = URL.createObjectURL(file);
+      this.renderer.attachDualVideoLoops(localIdleUrl || localSpeakUrl, localSpeakUrl);
+      this._showGestureToast(`Video real hablando cargado: ${file.name}`);
+      this.$.settingsModal.classList.add('hidden');
     });
 
     // Conectar Video Neural local (OpenAvatarChat / LiveTalking / MuseTalk)
