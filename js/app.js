@@ -12,7 +12,7 @@ import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './co
 import { GEMINI_MEXICAN_VOICES } from './mexicanProsody.js?v=43';
 import { detectHardwareProfile } from './hardwareDetector.js';
 import { HumanBehaviorEngine } from './behaviorEngine.js?v=70';
-import { HybridAvatarRenderer } from './hybridRenderer.js?v=70';
+import { HybridAvatarRenderer } from './hybridRenderer.js?v=71';
 import { Audio2ArkEngine } from './audio2ArkEngine.js';
 import { NeuralTtsEngine } from './neuralTtsEngine.js?v=61';
 import { WhiteboardEngine } from './whiteboardEngine.js';
@@ -56,6 +56,11 @@ function loadSettings() {
       merged.subtitlesOffV61 = true;
       saveSettings(merged);
     }
+    if (!saved.cleanMotionV71) {
+      merged.visualMode = 'auto';
+      merged.cleanMotionV71 = true;
+      saveSettings(merged);
+    }
     return merged;
   } catch {
     return {
@@ -65,6 +70,7 @@ function loadSettings() {
       voiceUpgradedV43: true,
       motionUpgradedV50: true,
       subtitlesOffV61: true,
+      cleanMotionV71: true,
     };
   }
 }
@@ -242,7 +248,7 @@ class AutonomousSofiaApp {
 
     const initialVisualMode =
       this.settings.visualMode === 'auto'
-        ? 'living-studio'
+        ? 'neural-video'
         : this.settings.visualMode;
     await this.renderer.init(initialVisualMode);
 
@@ -918,10 +924,10 @@ class AutonomousSofiaApp {
       if (prevVisual !== this.settings.visualMode) {
         if (this.settings.visualMode === 'lam-3dgs') {
           await this.renderer.enableLam3DGS('./assets/tutor/tutor_3dgs.zip');
-        } else if (this.settings.visualMode === 'neural-video') {
-          this.renderer.setMode('neural-video');
-        } else {
+        } else if (this.settings.visualMode === 'living-studio') {
           this.renderer.setMode('living-studio');
+        } else {
+          this.renderer.setMode('neural-video');
         }
       }
     };
