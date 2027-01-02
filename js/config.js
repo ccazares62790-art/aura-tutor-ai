@@ -136,6 +136,7 @@ export const DEFAULT_TUTOR_SETTINGS = {
   proactiveVision: true,
   showBioHud: true,
   autoSpeak: true,
+  showSubtitles: false,
   voiceRate: 0.99,
   voicePitch: 1.02,
 };

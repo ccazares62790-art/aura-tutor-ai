@@ -8,19 +8,19 @@
  *   nota tus expresiones de duda/sonrisa/ausencia y mantiene una conversación natural por iniciativa propia.
  */
 
-import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=60';
+import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=61';
 import { GEMINI_MEXICAN_VOICES } from './mexicanProsody.js?v=43';
 import { detectHardwareProfile } from './hardwareDetector.js';
 import { HumanBehaviorEngine } from './behaviorEngine.js?v=50';
 import { HybridAvatarRenderer } from './hybridRenderer.js?v=60';
 import { Audio2ArkEngine } from './audio2ArkEngine.js';
-import { NeuralTtsEngine } from './neuralTtsEngine.js?v=43';
+import { NeuralTtsEngine } from './neuralTtsEngine.js?v=61';
 import { WhiteboardEngine } from './whiteboardEngine.js';
 import { CognitiveAnalyticsEngine } from './cognitiveAnalytics.js';
 import { AutonomousVadEngine } from './vadEngine.js';
 import { AutonomousLifeDirector } from './autonomousDirector.js?v=60';
 import { VisionEngine } from './visionEngine.js?v=50';
-import { VoiceEngine } from './voiceEngine.js?v=43';
+import { VoiceEngine } from './voiceEngine.js?v=61';
 import { TutorBrain } from './tutorBrain.js?v=60';
 import { BIOMECHANICS_PRESETS, MOTION_TRAINING_SLOTS } from './biomechanicsChoreographer.js?v=60';
 import {
@@ -51,9 +51,21 @@ function loadSettings() {
       merged.motionUpgradedV50 = true;
       saveSettings(merged);
     }
+    if (!saved.subtitlesOffV61) {
+      merged.showSubtitles = false;
+      merged.subtitlesOffV61 = true;
+      saveSettings(merged);
+    }
     return merged;
   } catch {
-    return { ...DEFAULT_TUTOR_SETTINGS, showMirror: true, voiceUpgradedV43: true, motionUpgradedV50: true };
+    return {
+      ...DEFAULT_TUTOR_SETTINGS,
+      showMirror: true,
+      showSubtitles: false,
+      voiceUpgradedV43: true,
+      motionUpgradedV50: true,
+      subtitlesOffV61: true,
+    };
   }
 }
 
@@ -69,6 +81,10 @@ class AutonomousSofiaApp {
     this.hardware = null;
     this.entered = false;
     this.isBusy = false;
+    this.isPreparingSpeech = false;
+    this._speechSessionId = 0;
+    this._lastSpeechEndedAt = 0;
+    this._lastSpokenNorm = '';
     this.lastTelemetry = null;
     this._subtitleTimer = null;
     this._rearmTimer = null;
@@ -180,6 +196,7 @@ class AutonomousSofiaApp {
       selectSubject: document.getElementById('selectSubject'),
       selectRegion: document.getElementById('selectRegion'),
       checkAutoSpeak: document.getElementById('checkAutoSpeak'),
+      checkShowSubtitles: document.getElementById('checkShowSubtitles'),
       checkShowMirror: document.getElementById('checkShowMirror'),
       btnClearChat: document.getElementById('btnClearChat'),
     };
@@ -234,13 +251,16 @@ class AutonomousSofiaApp {
     const regionCfg = REGIONAL_MODISMOS[this.settings.region] || REGIONAL_MODISMOS.mexico;
     this.voice = new VoiceEngine({
       onTranscript: (text) => {
+        if (!text?.trim()) return;
+        // Candado anti-eco: ignorar cualquier captura si Sofía está hablando o recién soltó el altavoz
+        if (this.isSpeakingAny() || this.isBusy) return;
+        if (this._isAcousticEcho(text)) return;
         this.director.markHumanActivity();
         this.handleUserMessage(text);
       },
       onInterim: (partial) => {
-        if (partial) {
+        if (partial && !this.isSpeakingAny()) {
           this._setPresenceState('listening', 'te escucha');
-          this._showCinemaSubtitle(`“${partial}”`, 2500);
           // Backchanneling humano: micro-asentimiento discreto mientras hablas
           this.behavior.notifyUserSpeakingPulse();
         }
@@ -250,18 +270,22 @@ class AutonomousSofiaApp {
           this._setPresenceState('listening', 'te escucha');
           this.behavior.setState('LISTENING');
         } else if (this.entered && !this.isSpeakingAny() && !this.isBusy) {
-          // Mantener oído autónomo continuo sin necesidad de botones
-          this._scheduleAutoListenRearm(650);
+          // Mantener oído autónomo continuo tras pausa limpia anti-eco
+          this._scheduleAutoListenRearm(850);
         }
       },
-      onSpeakStart: (_v, clean) => this._onAnySpeechStart(clean),
+      onSpeakStart: (_v, clean) => {
+        if (!this.isPreparingSpeech) this._onAnySpeechStart(clean);
+      },
       onWordBoundary: (info) => {
         if (info && typeof info === 'object') {
           this.behavior.syncSpeechWord(info.charIndex, info.totalChars);
         }
       },
       onClausePause: (paused) => this.renderer.setClausePaused(paused),
-      onSpeakEnd: () => this._onAnySpeechEnd(),
+      onSpeakEnd: () => {
+        if (!this.isPreparingSpeech) this._onAnySpeechEnd();
+      },
       onVoicesLoaded: (voices) => this._populateBrowserVoices(voices),
     });
     this.voice.setConfig({
@@ -316,6 +340,7 @@ class AutonomousSofiaApp {
         }
       },
       onProactiveSpeak: async (text, emotion, { interrupt } = {}) => {
+        if (!interrupt && (this.isSpeakingAny() || this.isBusy)) return;
         if (interrupt) this.stopAllSpeech();
         await this._speakTutorLine(text, emotion);
       },
@@ -373,6 +398,8 @@ class AutonomousSofiaApp {
     // 4. Arrancar Director Autónomo y saludar EN VOZ ALTA de inmediato (dentro de la sesión ya desbloqueada)
     this.director.start();
     this.director.hasGreetedInitial = true;
+    this.director.lastProactiveAt = Date.now();
+    this.isPreparingSpeech = true;
     const region = REGIONAL_MODISMOS[this.settings.region] || REGIONAL_MODISMOS.mexico;
     const hello = this.settings.studentName
       ? `¡Hola, ${this.settings.studentName}! Qué gusto verte por acá. ¿De qué te gustaría que platiquemos hoy?`
@@ -380,7 +407,7 @@ class AutonomousSofiaApp {
 
     setTimeout(() => {
       this._speakTutorLine(hello, 'warm');
-    }, 260);
+    }, 320);
   }
 
   _tryStartListening() {
@@ -401,12 +428,30 @@ class AutonomousSofiaApp {
   }
 
   isSpeakingAny() {
-    return this.voice.isSpeaking || this.neuralTts.isPlaying;
+    return Boolean(this.isPreparingSpeech || this.voice.isSpeaking || this.neuralTts.isPlaying);
   }
 
   stopAllSpeech() {
+    this._speechSessionId++;
+    this.isPreparingSpeech = false;
+    clearTimeout(this._rearmTimer);
     this.neuralTts.stop();
     this.voice.stopSpeaking();
+  }
+
+  _isAcousticEcho(transcript) {
+    const sinceEnd = performance.now() - this._lastSpeechEndedAt;
+    if (sinceEnd < 1100) return true;
+    if (sinceEnd < 3200 && this._lastSpokenNorm) {
+      const norm = transcript.toLowerCase().replace(/[^a-záéíóúñü0-9\s]/gi, ' ').replace(/\s+/g, ' ').trim();
+      if (norm.length >= 4 && this._lastSpokenNorm.includes(norm)) return true;
+      const words = norm.split(' ').filter((w) => w.length > 3);
+      if (words.length >= 2) {
+        const hits = words.filter((w) => this._lastSpokenNorm.includes(w)).length;
+        if (hits / words.length >= 0.65) return true;
+      }
+    }
+    return false;
   }
 
   _onAnySpeechStart(spokenText) {
@@ -418,56 +463,104 @@ class AutonomousSofiaApp {
   }
 
   _onAnySpeechEnd() {
+    this._lastSpeechEndedAt = performance.now();
     this.renderer.setClausePaused(false);
     this.behavior.stopSpeech();
     this._setPresenceState('listening', 'te escucha');
     this.director.markHumanActivity();
-    this._scheduleAutoListenRearm(420);
+    if (!this.isPreparingSpeech && !this.isBusy) {
+      this._scheduleAutoListenRearm(950);
+    }
   }
 
   async speakUnified(text) {
     if (!this.settings.autoSpeak || !text?.trim()) {
-      this._scheduleAutoListenRearm(400);
+      this._scheduleAutoListenRearm(700);
       return;
     }
 
-    const ttsMode = this.settings.ttsEngine || 'auto-natural';
-    const hasGeminiKey = Boolean((this.settings.geminiApiKey || '').trim());
+    // CANDADO ÚNICO EXCLUSIVO DE VOZ: impide terminantemente que se crucen dos voces
+    const mySession = ++this._speechSessionId;
+    this.isPreparingSpeech = true;
+    clearTimeout(this._rearmTimer);
+    this.voice.stopListening();
+    this.neuralTts.stop();
+    this.voice.stopSpeaking();
+    this._lastSpokenNorm = text
+      .toLowerCase()
+      .replace(/[^a-záéíóúñü0-9\s]/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
-    // 1. Voz Humana Nativa Gemini México (si está en auto-natural con clave o seleccionada explícitamente)
-    const shouldTryGemini = (ttsMode === 'auto-natural' && hasGeminiKey) || ttsMode === 'gemini-tts';
-    if (shouldTryGemini && hasGeminiKey) {
-      try {
-        const ok = await this.neuralTts.speak(text, {
-          mode: 'gemini-tts',
-          geminiApiKey: this.settings.geminiApiKey.trim(),
-          geminiVoice: this.settings.geminiVoice || 'Aoede',
-          region: this.settings.region || 'mexico',
-          onStart: (_n, clean) => this._onAnySpeechStart(clean),
-          onEnd: () => this._onAnySpeechEnd(),
-        });
-        if (ok) return;
-      } catch (err) {
-        console.warn('[App] Fallback suave desde Gemini TTS a voz del dispositivo:', err);
+    try {
+      const ttsMode = this.settings.ttsEngine || 'auto-natural';
+      const hasGeminiKey = Boolean((this.settings.geminiApiKey || '').trim());
+
+      // 1. Voz Humana Nativa Gemini México (si está en auto-natural con clave o seleccionada explícitamente)
+      const shouldTryGemini = (ttsMode === 'auto-natural' && hasGeminiKey) || ttsMode === 'gemini-tts';
+      if (shouldTryGemini && hasGeminiKey) {
+        try {
+          const ok = await this.neuralTts.speak(text, {
+            mode: 'gemini-tts',
+            geminiApiKey: this.settings.geminiApiKey.trim(),
+            geminiVoice: this.settings.geminiVoice || 'Aoede',
+            region: this.settings.region || 'mexico',
+            onStart: (_n, clean) => {
+              if (mySession !== this._speechSessionId) {
+                this.neuralTts.stop();
+                return;
+              }
+              this.isPreparingSpeech = false;
+              this._onAnySpeechStart(clean);
+            },
+            onEnd: () => {
+              if (mySession === this._speechSessionId) this._onAnySpeechEnd();
+            },
+          });
+          if (mySession !== this._speechSessionId) return;
+          if (ok) return;
+        } catch (err) {
+          console.warn('[App] Fallback suave desde Gemini TTS a voz del dispositivo:', err);
+        }
+      }
+
+      if (mySession !== this._speechSessionId) return;
+
+      // 2. Kokoro-82M o TTS Local
+      if (ttsMode === 'kokoro-web' || ttsMode === 'local-tts') {
+        try {
+          const ok = await this.neuralTts.speak(text, {
+            mode: ttsMode,
+            voiceId: this.settings.kokoroVoice || 'ef_dora',
+            localUrl: this.settings.localTtsUrl,
+            onStart: (_n, clean) => {
+              if (mySession !== this._speechSessionId) {
+                this.neuralTts.stop();
+                return;
+              }
+              this.isPreparingSpeech = false;
+              this._onAnySpeechStart(clean);
+            },
+            onEnd: () => {
+              if (mySession === this._speechSessionId) this._onAnySpeechEnd();
+            },
+          });
+          if (mySession !== this._speechSessionId) return;
+          if (ok) return;
+        } catch (_) {}
+      }
+
+      if (mySession !== this._speechSessionId) return;
+
+      // 3. Voz Natural del dispositivo (garantizando silencio total previo de audio neuronal)
+      this.neuralTts.stop();
+      this.isPreparingSpeech = false;
+      await this.voice.speak(text);
+    } finally {
+      if (mySession === this._speechSessionId) {
+        this.isPreparingSpeech = false;
       }
     }
-
-    // 2. Kokoro-82M o TTS Local
-    if (ttsMode === 'kokoro-web' || ttsMode === 'local-tts') {
-      try {
-        const ok = await this.neuralTts.speak(text, {
-          mode: ttsMode,
-          voiceId: this.settings.kokoroVoice || 'ef_dora',
-          localUrl: this.settings.localTtsUrl,
-          onStart: (_n, clean) => this._onAnySpeechStart(clean),
-          onEnd: () => this._onAnySpeechEnd(),
-        });
-        if (ok) return;
-      } catch (_) {}
-    }
-
-    // 3. Voz Natural del dispositivo (Dalia MX Natural en Edge / Paulina Mejorada en iPhone) con prosodia mexicana
-    await this.voice.speak(text);
   }
 
   _handleVisionTelemetry(t) {
@@ -504,6 +597,8 @@ class AutonomousSofiaApp {
   async handleUserMessage(text, imageAttachment = null) {
     if (this.isBusy || (!text?.trim() && !imageAttachment)) return;
     this.isBusy = true;
+    this.stopAllSpeech();
+    this.voice.stopListening();
     this.director.markHumanActivity();
 
     this._appendMessage('user', text, imageAttachment?.dataUrl || null);
@@ -554,6 +649,11 @@ class AutonomousSofiaApp {
   _showCinemaSubtitle(text, holdMs = 4500) {
     const el = this.$.cinemaSubtitle;
     if (!el) return;
+    if (!this.settings.showSubtitles) {
+      el.textContent = '';
+      el.classList.remove('visible');
+      return;
+    }
     el.textContent = text;
     el.classList.add('visible');
     clearTimeout(this._subtitleTimer);
@@ -648,7 +748,13 @@ class AutonomousSofiaApp {
     setVal(this.$.inputHfToken, this.settings.hfToken || '');
     setVal(this.$.inputLocalVideoUrl, this.settings.localVideoUrl || 'http://localhost:8188/sofia/generate');
     setChk(this.$.checkAutoSpeak, this.settings.autoSpeak);
+    setChk(this.$.checkShowSubtitles, Boolean(this.settings.showSubtitles));
     setChk(this.$.checkShowMirror, this.settings.showMirror !== false);
+
+    if (!this.settings.showSubtitles && this.$.cinemaSubtitle) {
+      this.$.cinemaSubtitle.textContent = '';
+      this.$.cinemaSubtitle.classList.remove('visible');
+    }
 
     if (this.$.pipContainer && this.entered) {
       this.$.pipContainer.classList.toggle('collapsed', this.settings.showMirror === false);
@@ -796,6 +902,7 @@ class AutonomousSofiaApp {
       this.settings.ollamaUrl = this.$.inputOllamaUrl?.value.trim() || 'http://localhost:11434';
       this.settings.ollamaModel = this.$.inputOllamaModel?.value.trim() || 'qwen2.5:3b';
       this.settings.autoSpeak = this.$.checkAutoSpeak?.checked !== false;
+      this.settings.showSubtitles = Boolean(this.$.checkShowSubtitles?.checked);
       this.settings.showMirror = this.$.checkShowMirror?.checked !== false;
 
       saveSettings(this.settings);
@@ -823,7 +930,7 @@ class AutonomousSofiaApp {
       this.$.selectVisualMode, this.$.selectTtsEngine, this.$.selectGeminiVoice, this.$.selectBrowserVoice,
       this.$.inputLocalTtsUrl, this.$.selectEngine,
       this.$.inputGeminiKey, this.$.inputGroqKey, this.$.inputOllamaUrl, this.$.inputOllamaModel,
-      this.$.checkAutoSpeak, this.$.checkShowMirror,
+      this.$.checkAutoSpeak, this.$.checkShowSubtitles, this.$.checkShowMirror,
     ].forEach((el) => on(el, 'change', applySettings));
 
     on(this.$.btnTestVoice, 'click', async () => {

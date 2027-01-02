@@ -310,18 +310,20 @@ export class VoiceEngine {
       };
 
       let settled = false;
+      let safetyTimer = null;
       const done = () => {
         if (settled) return;
         settled = true;
+        if (safetyTimer) clearTimeout(safetyTimer);
         resolve();
       };
 
       utter.onend = done;
       utter.onerror = done;
 
-      // Seguridad anti-bloqueo en iOS Safari si speechSynthesis no dispara onend
-      const maxWaitMs = Math.max(3500, clause.text.length * 125 + 2500);
-      setTimeout(done, maxWaitMs);
+      // Seguridad anti-bloqueo en iOS Safari con margen amplio para no cortar ni encimar frases
+      const maxWaitMs = Math.max(6500, clause.text.length * 165 + 4000);
+      safetyTimer = setTimeout(done, maxWaitMs);
 
       window.speechSynthesis.speak(utter);
     });

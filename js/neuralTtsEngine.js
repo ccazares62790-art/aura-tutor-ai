@@ -265,16 +265,27 @@ export class NeuralTtsEngine {
         }
       }
 
+      let didStart = false;
+      let settled = false;
       const cleanup = (ok) => {
+        if (settled) return;
+        settled = true;
         this.isPlaying = false;
         this.audioEl.onplay = null;
         this.audioEl.onended = null;
         this.audioEl.onerror = null;
-        if (onEnd) onEnd();
+        // Solo disparar onEnd si realmente llegó a reproducirse (evita re-armar micrófono antes del fallback!)
+        if (didStart && onEnd) onEnd();
         resolve(ok);
       };
 
       this.audioEl.onplay = () => {
+        if (token !== this._abortToken) {
+          this.stop();
+          cleanup(false);
+          return;
+        }
+        didStart = true;
         this.isPlaying = true;
         if (onStart) onStart(mode === 'gemini-tts' ? `Gemini ${geminiVoice} (MX)` : 'Voz Neuronal', cleanText);
       };
