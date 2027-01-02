@@ -1,14 +1,15 @@
 /**
- * Grafo de Movimiento Multi-Clip con Pool de Video GPU (Cero Flash en iPhone/iPad/PC)
+ * Grafo de Movimiento Multi-Clip con Pool de Video GPU + Entrenamiento Vivo (v6.0)
  *
  * Administra un pool persistente de 2 capas `<video>` (`layerA` y `layerB`) para que
- * cambiar entre micro-clips reales (idle_calm, listen_nod, listen_empathy, think_glance,
- * react_smile, speak_warm, speak_explain) haga un cruce suave de 360 ms sin jamás
- * mostrar un pantallazo negro en iOS Safari.
+ * cambiar entre micro-clips reales haga un cruce suave de 360 ms sin pantallazo negro en iOS.
  *
- * Auto-descubre cualquier clip `.mp4` que exista en `assets/tutor/` y usa respaldos
- * limpios hacia `loop_idle.mp4` / `loop_speaking.mp4` si algún clip opcional aún no existe.
+ * Soporta dos fuentes automáticas:
+ * 1. Clips entrenados por el usuario en el Estudio Directo (guardados en IndexedDB local).
+ * 2. Clips `.mp4` publicados en `assets/tutor/` (con respaldo a `loop_idle.mp4` / `loop_speaking.mp4`).
  */
+
+import { loadAllTrainedMotionClips } from './videoStudioEngine.js?v=60';
 
 const NODE_CLIP_CANDIDATES = {
   idle_calm: ['./assets/tutor/body_idle.mp4', './assets/tutor/idle_calm.mp4', './assets/tutor/loop_idle.mp4'],
@@ -30,6 +31,7 @@ export class MotionGraphController {
     this.currentUrl = '';
     this.currentNode = 'idle_calm';
     this.resolvedClips = {};
+    this.trainedBlobUrls = {};
     this.ready = false;
     this._switching = false;
     this._lastSwitchAt = 0;
@@ -58,6 +60,16 @@ export class MotionGraphController {
       }
     }
 
+    // Hidratar clips entrenados localmente en el Estudio Directo (IndexedDB)
+    try {
+      const trained = await loadAllTrainedMotionClips();
+      for (const rec of trained) {
+        if (rec?.slot && rec?.blob) {
+          this.registerTrainedClip(rec.slot, rec.blob, false);
+        }
+      }
+    } catch (_) {}
+
     const baseIdle = this.resolvedClips.idle_calm;
     const baseSpeak = this.resolvedClips.speak_warm || baseIdle;
     this.ready = Boolean(baseIdle);
@@ -72,12 +84,44 @@ export class MotionGraphController {
     return this.ready;
   }
 
+  /**
+   * Registra en vivo un movimiento recién generado o importado en el Estudio para Sofía
+   */
+  registerTrainedClip(slot, blobOrUrl, switchNow = true) {
+    if (!slot || !blobOrUrl) return;
+    if (this.trainedBlobUrls[slot] && this.trainedBlobUrls[slot].startsWith('blob:')) {
+      URL.revokeObjectURL(this.trainedBlobUrls[slot]);
+    }
+    const url = typeof blobOrUrl === 'string' ? blobOrUrl : URL.createObjectURL(blobOrUrl);
+    this.trainedBlobUrls[slot] = url;
+    this.resolvedClips[slot] = url;
+    this.ready = true;
+
+    if (switchNow && this.layers.length >= 1) {
+      this._crossfadeTo(url, slot);
+    }
+  }
+
+  unregisterTrainedClip(slot) {
+    if (this.trainedBlobUrls[slot]) {
+      if (this.trainedBlobUrls[slot].startsWith('blob:')) {
+        URL.revokeObjectURL(this.trainedBlobUrls[slot]);
+      }
+      delete this.trainedBlobUrls[slot];
+    }
+    this.discoverClips().catch(() => {});
+  }
+
+  getTrainedSlotCount() {
+    return Object.keys(this.trainedBlobUrls).length;
+  }
+
   _prepareVideoEl(el, url, opacity) {
     el.muted = true;
     el.playsInline = true;
     el.loop = true;
     el.srcObject = null;
-    if (!el.src.endsWith(url.replace(/^\.\//, ''))) {
+    if (el.src !== url && !el.src.endsWith(url.replace(/^\.\//, ''))) {
       el.src = url;
     }
     el.style.opacity = String(opacity);
@@ -96,9 +140,6 @@ export class MotionGraphController {
     }
   }
 
-  /**
-   * Actualiza el nodo activo del grafo con enfriamiento suave y modulación de velocidad orgánica
-   */
   update(frame, isClausePaused = false) {
     if (!this.ready || !this.layers.length) return;
 
@@ -119,10 +160,10 @@ export class MotionGraphController {
       const targetRate = isSpeaking
         ? 0.90 + jaw * 0.22
         : frame.state === 'THINKING'
-          ? 0.72
+          ? 0.74
           : frame.state === 'LISTENING'
             ? 0.86
-            : 0.80;
+            : 0.82;
       if (Math.abs(activeEl.playbackRate - targetRate) > 0.05) {
         activeEl.playbackRate = targetRate;
       }
@@ -154,7 +195,10 @@ export class MotionGraphController {
       this._switching = false;
     };
 
-    const alreadyLoaded = nextEl.src && nextEl.src.endsWith(url.replace(/^\.\//, '')) && nextEl.readyState >= 2;
+    const alreadyLoaded =
+      nextEl.src &&
+      (nextEl.src === url || nextEl.src.endsWith(url.replace(/^\.\//, ''))) &&
+      nextEl.readyState >= 2;
     if (alreadyLoaded) {
       finishSwap();
       return;

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Sofía — Presencia Humana Digital Autónoma</title>
-    <link rel="stylesheet" href="./css/styles.css?v=50" />
+    <link rel="stylesheet" href="./css/styles.css?v=60" />
   </head>
   <body>
     <!-- Escenario 100% Pantalla Completa (CERO botones visibles de control) -->
@@ -58,8 +58,9 @@
       <aside class="drawer-sheet" role="dialog" aria-modal="true" aria-label="Panel de Sofía">
         <div class="drawer-head">
           <div class="drawer-tabs" role="tablist">
-            <button id="tabChat" class="dtab active" type="button">💬 Conversación</button>
+            <button id="tabChat" class="dtab active" type="button">💬 Chat</button>
             <button id="tabBoard" class="dtab" type="button">📋 Pizarra</button>
+            <button id="tabStudio" class="dtab" type="button">🎬 Estudio</button>
             <button id="tabConfig" class="dtab" type="button">⚙️ Mente y Voz</button>
           </div>
           <button id="btnCloseDrawer" class="close-x" type="button" aria-label="Cerrar">✕</button>
@@ -107,7 +108,100 @@
           </div>
         </section>
 
-        <!-- Pestaña 3: Mente IA ($0), Voz Neuronal Kokoro, Modismos y Motor Visual -->
+        <!-- Pestaña 3: Estudio Directo "Texto → Video Real (1 Clic)" + Coreógrafo de Biomecánica -->
+        <section id="viewStudio" class="drawer-view studio-view hidden">
+          <div class="studio-hero">
+            <strong>Estudio Directo: Texto → Video Real (1 Clic)</strong>
+            <span>Coreógrafo de Biomecánica Humana y Realidad Estricta · Toma única 5s–15s o 30s/45s/60s encadenados fotograma-a-fotograma ($0).</span>
+          </div>
+
+          <div class="studio-section-label">Plantillas rápidas de entrenamiento vivo</div>
+          <div id="studioPresets" class="studio-presets"></div>
+
+          <div class="field-group">
+            <label for="studioPromptEs">Describe en español lo que quieres que haga Sofía (sin guion ni keyframes)</label>
+            <textarea
+              id="studioPromptEs"
+              class="studio-textarea"
+              rows="3"
+              placeholder="Ej. Sofía camina despacio con transferencia real de peso, toma su taza con 5 dedos, respira profundo y voltea a saludarme con una sonrisa cálida..."
+            ></textarea>
+          </div>
+
+          <div class="studio-grid-2">
+            <div class="field-group">
+              <label for="studioDuration">Duración y Encadenado</label>
+              <select id="studioDuration">
+                <option value="5">5s — Toma única directa</option>
+                <option value="10">10s — Toma única / 2×5s</option>
+                <option value="15">15s — Toma única / 3×5s</option>
+                <option value="30">30s — Encadenado automático (frame→frame)</option>
+                <option value="45">45s — Encadenado automático (frame→frame)</option>
+                <option value="60">60s — Encadenado automático (frame→frame)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="studioBackend">Motor de Video ($0)</label>
+              <select id="studioBackend">
+                <option value="hf-ltx">🆓 Hugging Face LTX-Video (1 Clic, $0)</option>
+                <option value="gemini-veo">⚡ Google Gemini / Veo (Tu clave)</option>
+                <option value="local-bridge">🖥️ GPU Local / ComfyUI ($0)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="studioHfFields" class="field-group">
+            <label for="inputHfToken">Token gratuito Hugging Face (opcional, multiplica cuota ZeroGPU)</label>
+            <input id="inputHfToken" type="password" placeholder="hf_... (gratis en huggingface.co/settings/tokens)" autocomplete="off" />
+          </div>
+
+          <div id="studioLocalFields" class="field-group hidden">
+            <label for="inputLocalVideoUrl">URL Servidor Video Local / ComfyUI</label>
+            <input id="inputLocalVideoUrl" type="text" placeholder="http://localhost:8188/sofia/generate" />
+          </div>
+
+          <label class="checkbox-row">
+            <input id="studioIncludeAudio" type="checkbox" checked />
+            <span>Incluir audio natural real (respiración, pasos, ambiente y voz)</span>
+          </label>
+
+          <button id="btnStudioGenerate" class="primary-action" type="button">🎬 Generar Video Real (1 Clic)</button>
+
+          <div class="studio-actions-row">
+            <button id="btnStudioPreviewPlan" class="mini-btn" type="button">🧠 Coreografía Física</button>
+            <button id="btnStudioCopyPrompts" class="mini-btn" type="button">📋 Copiar Prompts</button>
+            <button id="btnStudioDownloadColab" class="mini-btn" type="button">⬇️ Script Colab T4 ($0)</button>
+          </div>
+
+          <div id="studioStatus" class="engine-banner hidden"></div>
+
+          <!-- Previsualización continua sin cortes (encadena segmentos 30s/45s/60s automáticamente) -->
+          <div id="studioPreviewWrap" class="studio-preview-wrap hidden">
+            <video id="studioPreviewVideo" class="studio-preview-video" controls playsinline></video>
+            <div id="studioSegmentPills" class="studio-seg-pills"></div>
+          </div>
+
+          <!-- Coreografía Biomecánica traducida en vivo -->
+          <div id="studioChoreoBox" class="studio-choreo-box hidden"></div>
+
+          <!-- Entrenador Directo del Avatar (IndexedDB persistente + Grafo Vivo) -->
+          <div class="studio-trainer-card">
+            <div class="studio-section-label">Entrenar movimientos propios de Sofía</div>
+            <div class="field-group">
+              <label for="studioTrainSlot">Asignar video a comportamiento vivo</label>
+              <select id="studioTrainSlot"></select>
+            </div>
+            <div class="studio-actions-row">
+              <button id="btnStudioTrain" class="wb-send-btn" type="button">✨ Entrenar Avatar</button>
+              <button id="btnStudioDownloadClip" class="mini-btn" type="button">💾 Descargar MP4</button>
+              <button id="btnStudioImportVideo" class="mini-btn" type="button">📥 Importar Video</button>
+              <input id="inputStudioVideoFile" type="file" accept="video/*" class="hidden" />
+            </div>
+            <div id="studioTrainedList" class="studio-trained-list"></div>
+          </div>
+        </section>
+
+        <!-- Pestaña 4: Mente IA ($0), Voz Humana MX, Modismos y Motor Visual -->
         <section id="viewConfig" class="drawer-view config-view hidden">
           <div id="hwReportBox" class="helper-box">Detectando equipo...</div>
 
@@ -256,6 +350,6 @@
       </aside>
     </div>
 
-    <script type="module" src="./js/app.js?v=51"></script>
+    <script type="module" src="./js/app.js?v=60"></script>
   </body>
 </html>

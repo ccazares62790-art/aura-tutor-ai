@@ -131,6 +131,8 @@ export const DEFAULT_TUTOR_SETTINGS = {
   preferredBrowserVoice: '',
   kokoroVoice: 'ef_dora',
   localTtsUrl: 'http://localhost:8880/v1/audio/speech',
+  hfToken: '',
+  localVideoUrl: 'http://localhost:8188/sofia/generate',
   proactiveVision: true,
   showBioHud: true,
   autoSpeak: true,

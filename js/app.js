@@ -8,20 +8,27 @@
  *   nota tus expresiones de duda/sonrisa/ausencia y mantiene una conversación natural por iniciativa propia.
  */
 
-import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=51';
+import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=60';
 import { GEMINI_MEXICAN_VOICES } from './mexicanProsody.js?v=43';
 import { detectHardwareProfile } from './hardwareDetector.js';
 import { HumanBehaviorEngine } from './behaviorEngine.js?v=50';
-import { HybridAvatarRenderer } from './hybridRenderer.js?v=51';
+import { HybridAvatarRenderer } from './hybridRenderer.js?v=60';
 import { Audio2ArkEngine } from './audio2ArkEngine.js';
 import { NeuralTtsEngine } from './neuralTtsEngine.js?v=43';
 import { WhiteboardEngine } from './whiteboardEngine.js';
 import { CognitiveAnalyticsEngine } from './cognitiveAnalytics.js';
 import { AutonomousVadEngine } from './vadEngine.js';
-import { AutonomousLifeDirector } from './autonomousDirector.js?v=50';
+import { AutonomousLifeDirector } from './autonomousDirector.js?v=60';
 import { VisionEngine } from './visionEngine.js?v=50';
 import { VoiceEngine } from './voiceEngine.js?v=43';
-import { TutorBrain } from './tutorBrain.js?v=50';
+import { TutorBrain } from './tutorBrain.js?v=60';
+import { BIOMECHANICS_PRESETS, MOTION_TRAINING_SLOTS } from './biomechanicsChoreographer.js?v=60';
+import {
+  VideoStudioEngine,
+  saveTrainedMotionClip,
+  loadAllTrainedMotionClips,
+  deleteTrainedMotionClip,
+} from './videoStudioEngine.js?v=60';
 
 const SETTINGS_KEY = 'aura_tutor_settings_v5';
 
@@ -88,11 +95,39 @@ class AutonomousSofiaApp {
       btnCloseDrawer: document.getElementById('btnCloseDrawer'),
       tabChat: document.getElementById('tabChat'),
       tabBoard: document.getElementById('tabBoard'),
+      tabStudio: document.getElementById('tabStudio'),
       tabConfig: document.getElementById('tabConfig'),
       viewChat: document.getElementById('viewChat'),
       viewBoard: document.getElementById('viewBoard'),
+      viewStudio: document.getElementById('viewStudio'),
       viewConfig: document.getElementById('viewConfig'),
       engineProgress: document.getElementById('engineProgress'),
+
+      // Estudio Directo Texto → Video Real (1 Clic) + Coreógrafo Biomecánico
+      studioPresets: document.getElementById('studioPresets'),
+      studioPromptEs: document.getElementById('studioPromptEs'),
+      studioDuration: document.getElementById('studioDuration'),
+      studioBackend: document.getElementById('studioBackend'),
+      studioHfFields: document.getElementById('studioHfFields'),
+      inputHfToken: document.getElementById('inputHfToken'),
+      studioLocalFields: document.getElementById('studioLocalFields'),
+      inputLocalVideoUrl: document.getElementById('inputLocalVideoUrl'),
+      studioIncludeAudio: document.getElementById('studioIncludeAudio'),
+      btnStudioGenerate: document.getElementById('btnStudioGenerate'),
+      btnStudioPreviewPlan: document.getElementById('btnStudioPreviewPlan'),
+      btnStudioCopyPrompts: document.getElementById('btnStudioCopyPrompts'),
+      btnStudioDownloadColab: document.getElementById('btnStudioDownloadColab'),
+      studioStatus: document.getElementById('studioStatus'),
+      studioPreviewWrap: document.getElementById('studioPreviewWrap'),
+      studioPreviewVideo: document.getElementById('studioPreviewVideo'),
+      studioSegmentPills: document.getElementById('studioSegmentPills'),
+      studioChoreoBox: document.getElementById('studioChoreoBox'),
+      studioTrainSlot: document.getElementById('studioTrainSlot'),
+      btnStudioTrain: document.getElementById('btnStudioTrain'),
+      btnStudioDownloadClip: document.getElementById('btnStudioDownloadClip'),
+      btnStudioImportVideo: document.getElementById('btnStudioImportVideo'),
+      inputStudioVideoFile: document.getElementById('inputStudioVideoFile'),
+      studioTrainedList: document.getElementById('studioTrainedList'),
 
       // Analítica silenciosa dentro del cajón
       metricAttention: document.getElementById('metricAttention'),
@@ -171,6 +206,13 @@ class AutonomousSofiaApp {
       canvasEl: this.$.whiteboardCanvas,
       cardsContainerEl: this.$.wbCards,
       onCardAdded: () => this.$.boardBadge?.classList.remove('hidden'),
+    });
+
+    this._studioPlayIdx = 0;
+    this.studio = new VideoStudioEngine({
+      onProgress: (msg) => this._setStudioStatus(msg),
+      onSegmentReady: (_item, allSegments) => this._renderStudioSegments(allSegments),
+      onError: (errMsg) => this._setStudioStatus(`⚠️ ${errMsg}`),
     });
 
     this.renderer = new HybridAvatarRenderer({
@@ -281,6 +323,7 @@ class AutonomousSofiaApp {
 
     this._bindEvents();
     this._renderHistory();
+    this._renderTrainedClipsList();
   }
 
   /**
@@ -553,6 +596,19 @@ class AutonomousSofiaApp {
         .map((v) => `<option value="${v.id}">${v.label}</option>`)
         .join('');
     }
+    if (this.$.studioTrainSlot) {
+      this.$.studioTrainSlot.innerHTML = MOTION_TRAINING_SLOTS
+        .map((s) => `<option value="${s.id}">${s.label}</option>`)
+        .join('');
+    }
+    if (this.$.studioPresets) {
+      this.$.studioPresets.innerHTML = BIOMECHANICS_PRESETS
+        .map((p) => `<button type="button" class="studio-preset-pill" data-preset-id="${p.id}">${p.label}</button>`)
+        .join('');
+      if (this.$.studioPromptEs && !this.$.studioPromptEs.value.trim()) {
+        this.$.studioPromptEs.value = BIOMECHANICS_PRESETS[0].promptEs;
+      }
+    }
   }
 
   _populateBrowserVoices(voices) {
@@ -589,6 +645,8 @@ class AutonomousSofiaApp {
     setVal(this.$.inputGroqKey, this.settings.groqApiKey || '');
     setVal(this.$.inputOllamaUrl, this.settings.ollamaUrl);
     setVal(this.$.inputOllamaModel, this.settings.ollamaModel);
+    setVal(this.$.inputHfToken, this.settings.hfToken || '');
+    setVal(this.$.inputLocalVideoUrl, this.settings.localVideoUrl || 'http://localhost:8188/sofia/generate');
     setChk(this.$.checkAutoSpeak, this.settings.autoSpeak);
     setChk(this.$.checkShowMirror, this.settings.showMirror !== false);
 
@@ -609,8 +667,18 @@ class AutonomousSofiaApp {
   }
 
   _switchDrawerTab(tab) {
-    const map = { chat: this.$.viewChat, board: this.$.viewBoard, config: this.$.viewConfig };
-    const btns = { chat: this.$.tabChat, board: this.$.tabBoard, config: this.$.tabConfig };
+    const map = {
+      chat: this.$.viewChat,
+      board: this.$.viewBoard,
+      studio: this.$.viewStudio,
+      config: this.$.viewConfig,
+    };
+    const btns = {
+      chat: this.$.tabChat,
+      board: this.$.tabBoard,
+      studio: this.$.tabStudio,
+      config: this.$.tabConfig,
+    };
     for (const k of Object.keys(map)) {
       map[k]?.classList.toggle('hidden', k !== tab);
       btns[k]?.classList.toggle('active', k === tab);
@@ -618,6 +686,8 @@ class AutonomousSofiaApp {
     if (tab === 'board') {
       this.$.boardBadge?.classList.add('hidden');
       setTimeout(() => this.whiteboard.resize(), 40);
+    } else if (tab === 'studio') {
+      this._renderTrainedClipsList();
     }
   }
 
@@ -662,6 +732,7 @@ class AutonomousSofiaApp {
 
     on(this.$.tabChat, 'click', () => this._switchDrawerTab('chat'));
     on(this.$.tabBoard, 'click', () => this._switchDrawerTab('board'));
+    on(this.$.tabStudio, 'click', () => this._switchDrawerTab('studio'));
     on(this.$.tabConfig, 'click', () => this._switchDrawerTab('config'));
 
     // Pizarra táctil
@@ -799,6 +870,277 @@ class AutonomousSofiaApp {
       this.analytics.resetSession();
       this.whiteboard.clearCards();
       if (this.$.chatMessages) this.$.chatMessages.innerHTML = '';
+    });
+
+    // === Estudio Directo "Texto → Video Real (1 Clic)" + Coreógrafo Biomecánico ===
+    on(this.$.studioPresets, 'click', (e) => {
+      const btn = e.target.closest('[data-preset-id]');
+      if (!btn) return;
+      const preset = BIOMECHANICS_PRESETS.find((p) => p.id === btn.dataset.presetId);
+      if (!preset) return;
+      this.$.studioPresets.querySelectorAll('.studio-preset-pill').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (this.$.studioPromptEs) this.$.studioPromptEs.value = preset.promptEs;
+      if (this.$.studioDuration) this.$.studioDuration.value = String(preset.duration);
+      if (this.$.studioTrainSlot) this.$.studioTrainSlot.value = preset.slot;
+    });
+
+    const syncStudioBackendFields = () => {
+      const b = this.$.studioBackend?.value || 'hf-ltx';
+      this.$.studioHfFields?.classList.toggle('hidden', b !== 'hf-ltx');
+      this.$.studioLocalFields?.classList.toggle('hidden', b !== 'local-bridge');
+    };
+    on(this.$.studioBackend, 'change', syncStudioBackendFields);
+    syncStudioBackendFields();
+
+    const saveStudioTokens = () => {
+      this.settings.hfToken = this.$.inputHfToken?.value.trim() || '';
+      this.settings.localVideoUrl = this.$.inputLocalVideoUrl?.value.trim() || 'http://localhost:8188/sofia/generate';
+      saveSettings(this.settings);
+    };
+    on(this.$.inputHfToken, 'change', saveStudioTokens);
+    on(this.$.inputLocalVideoUrl, 'change', saveStudioTokens);
+
+    on(this.$.btnStudioPreviewPlan, 'click', async () => {
+      const textEs = this.$.studioPromptEs?.value.trim();
+      if (!textEs) {
+        this._setStudioStatus('Escribe primero en español el movimiento que deseas coreografiar.');
+        return;
+      }
+      saveStudioTokens();
+      const plan = await this.studio.previewChoreography(textEs, {
+        duration: Number(this.$.studioDuration?.value || 5),
+        backend: this.$.studioBackend?.value || 'hf-ltx',
+        includeAudio: this.$.studioIncludeAudio?.checked !== false,
+        settings: this.settings,
+      });
+      this._renderStudioChoreography(plan);
+    });
+
+    on(this.$.btnStudioGenerate, 'click', async () => {
+      const textEs = this.$.studioPromptEs?.value.trim();
+      if (!textEs) {
+        this._setStudioStatus('Escribe primero en español el movimiento o escena.');
+        return;
+      }
+      saveStudioTokens();
+      if (this.studio.isGenerating) {
+        this.studio.cancel();
+        return;
+      }
+      const btn = this.$.btnStudioGenerate;
+      if (btn) btn.textContent = '⏹️ Detener generación';
+      try {
+        const res = await this.studio.generateOneClick(textEs, {
+          duration: Number(this.$.studioDuration?.value || 5),
+          backend: this.$.studioBackend?.value || 'hf-ltx',
+          includeAudio: this.$.studioIncludeAudio?.checked !== false,
+          hfToken: this.settings.hfToken,
+          localBridgeUrl: this.settings.localVideoUrl,
+          settings: this.settings,
+        });
+        if (res?.plan) this._renderStudioChoreography(res.plan);
+      } catch (err) {
+        if (this.studio.lastChoreography) {
+          this._renderStudioChoreography(this.studio.lastChoreography);
+        }
+      } finally {
+        if (btn) btn.textContent = '🎬 Generar Video Real (1 Clic)';
+      }
+    });
+
+    on(this.$.btnStudioCopyPrompts, 'click', async () => {
+      const textEs = this.$.studioPromptEs?.value.trim();
+      if (!textEs) return;
+      const plan = this.studio.lastChoreography?.sourceEs === textEs
+        ? this.studio.lastChoreography
+        : await this.studio.previewChoreography(textEs, {
+            duration: Number(this.$.studioDuration?.value || 5),
+            backend: this.$.studioBackend?.value || 'hf-ltx',
+            includeAudio: this.$.studioIncludeAudio?.checked !== false,
+            settings: this.settings,
+          });
+      this._renderStudioChoreography(plan);
+      const bundle = plan.segments
+        .map((s) => `=== TOMA ${s.index}/${s.total} (${s.durationSec}s) ===\n${s.promptEn}\n\nNEGATIVE: ${s.negativePrompt}\nAUDIO: ${s.audioDesign}`)
+        .join('\n\n');
+      try {
+        await navigator.clipboard.writeText(bundle);
+        this._setStudioStatus('✅ Dirección biomecánica copiada al portapapeles.');
+      } catch {
+        this._setStudioStatus('Coreografía desplegada abajo lista para copiar.');
+      }
+    });
+
+    on(this.$.btnStudioDownloadColab, 'click', async () => {
+      const textEs = this.$.studioPromptEs?.value.trim();
+      if (!textEs) {
+        this._setStudioStatus('Escribe tu descripción en español antes de exportar el script Colab T4.');
+        return;
+      }
+      const plan = await this.studio.previewChoreography(textEs, {
+        duration: Number(this.$.studioDuration?.value || 5),
+        backend: 'hf-ltx',
+        includeAudio: this.$.studioIncludeAudio?.checked !== false,
+        settings: this.settings,
+      });
+      this._renderStudioChoreography(plan);
+      const pyCode = this.studio.buildColabChainedScript(plan);
+      const blob = new Blob([pyCode], { type: 'text/x-python;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `sofia_estudio_biomecanica_${plan.totalDuration}s.py`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      this._setStudioStatus(`✅ Descargado script Colab T4 ($0) para ${plan.totalDuration}s encadenados fotograma-a-fotograma.`);
+    });
+
+    // Reproducción continua automática entre segmentos encadenados (30s / 45s / 60s sin cortes)
+    on(this.$.studioPreviewVideo, 'ended', () => {
+      const segs = this.studio.lastSegments;
+      if (!segs || segs.length <= 1) return;
+      this._studioPlayIdx = (this._studioPlayIdx + 1) % segs.length;
+      this._playStudioSegmentAt(this._studioPlayIdx);
+    });
+
+    on(this.$.btnStudioTrain, 'click', async () => {
+      const seg = this.studio.lastSegments[this._studioPlayIdx] || this.studio.lastSegments[0];
+      if (!seg?.blob) {
+        this._setStudioStatus('Genera un video primero o usa "📥 Importar Video" para entrenar a Sofía.');
+        return;
+      }
+      const slot = this.$.studioTrainSlot?.value || 'idle_calm';
+      await saveTrainedMotionClip(slot, seg.blob, {
+        label: MOTION_TRAINING_SLOTS.find((s) => s.id === slot)?.label || slot,
+        promptEs: this.$.studioPromptEs?.value.trim() || '',
+      });
+      this.renderer.registerTrainedClip(slot, seg.blob);
+      this.settings.visualMode = 'neural-video';
+      saveSettings(this.settings);
+      this.renderer.setMode('neural-video');
+      this._syncSettingsUI();
+      await this._renderTrainedClipsList();
+      this._setStudioStatus(`✨ ¡Sofía aprendió este movimiento en "${slot}"! Activado en su Grafo Vivo.`);
+    });
+
+    on(this.$.btnStudioDownloadClip, 'click', () => {
+      const seg = this.studio.lastSegments[this._studioPlayIdx] || this.studio.lastSegments[0];
+      if (!seg?.blob) {
+        this._setStudioStatus('Aún no hay un video generado para descargar.');
+        return;
+      }
+      const slot = this.$.studioTrainSlot?.value || 'sofia_clip';
+      const a = document.createElement('a');
+      a.href = seg.url;
+      a.download = `${slot}.mp4`;
+      a.click();
+    });
+
+    on(this.$.btnStudioImportVideo, 'click', () => this.$.inputStudioVideoFile?.click());
+    on(this.$.inputStudioVideoFile, 'change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      e.target.value = '';
+      const slot = this.$.studioTrainSlot?.value || 'idle_calm';
+      await saveTrainedMotionClip(slot, file, {
+        label: MOTION_TRAINING_SLOTS.find((s) => s.id === slot)?.label || slot,
+        promptEs: file.name,
+      });
+      this.renderer.registerTrainedClip(slot, file);
+      this.settings.visualMode = 'neural-video';
+      saveSettings(this.settings);
+      this.renderer.setMode('neural-video');
+      this._syncSettingsUI();
+      await this._renderTrainedClipsList();
+      this._setStudioStatus(`✅ Video "${file.name}" entrenado en "${slot}" y activado en Sofía.`);
+    });
+  }
+
+  _setStudioStatus(msg) {
+    if (!this.$.studioStatus) return;
+    this.$.studioStatus.textContent = msg;
+    this.$.studioStatus.classList.toggle('hidden', !msg);
+  }
+
+  _renderStudioChoreography(plan) {
+    const box = this.$.studioChoreoBox;
+    if (!box || !plan) return;
+    box.classList.remove('hidden');
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const header = `<div style="color:#6be6c1;font-weight:600;">${
+      plan.segmentCount === 1
+        ? `🎯 Toma única (${plan.totalDuration}s) · Realidad Biomecánica Estricta`
+        : `🔗 Secuencia Encadenada (${plan.totalDuration}s = ${plan.segmentCount} tomas fotograma-a-fotograma sin cortes)`
+    }</div>`;
+    const cards = plan.segments
+      .map(
+        (s) => `
+      <div class="studio-seg-card">
+        <h5>Toma ${s.index}/${s.total} (${s.durationSec}s) — ${esc(s.physicsChecklist.continuity)}</h5>
+        <p><strong>Física:</strong> ${esc(s.physicsChecklist.weightTransfer)} · ${esc(s.physicsChecklist.handsAndGrip)}</p>
+        <p><strong>Audio real:</strong> ${esc(s.audioDesign)}</p>
+        <code>${esc(s.promptEn)}</code>
+      </div>`
+      )
+      .join('');
+    box.innerHTML = header + cards;
+  }
+
+  _renderStudioSegments(segments) {
+    if (!segments?.length) return;
+    this.$.studioPreviewWrap?.classList.remove('hidden');
+    if (this.$.studioSegmentPills) {
+      this.$.studioSegmentPills.innerHTML = segments
+        .map(
+          (s, idx) =>
+            `<button type="button" class="mini-btn${idx === this._studioPlayIdx ? ' active' : ''}" data-seg-idx="${idx}">Toma ${s.index} (${s.durationSec}s)</button>`
+        )
+        .join('');
+      this.$.studioSegmentPills.querySelectorAll('[data-seg-idx]').forEach((b) => {
+        b.addEventListener('click', () => this._playStudioSegmentAt(Number(b.dataset.segIdx)));
+      });
+    }
+    if (segments.length === 1) {
+      this._playStudioSegmentAt(0);
+    }
+  }
+
+  _playStudioSegmentAt(idx) {
+    const seg = this.studio.lastSegments[idx];
+    if (!seg || !this.$.studioPreviewVideo) return;
+    this._studioPlayIdx = idx;
+    this.$.studioPreviewVideo.src = seg.url;
+    this.$.studioPreviewVideo.play().catch(() => {});
+    this.$.studioSegmentPills?.querySelectorAll('[data-seg-idx]').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.segIdx) === idx);
+    });
+  }
+
+  async _renderTrainedClipsList() {
+    const listEl = this.$.studioTrainedList;
+    if (!listEl) return;
+    const clips = await loadAllTrainedMotionClips();
+    if (!clips.length) {
+      listEl.innerHTML = '<div class="wb-empty">Aún no has entrenado clips propios. Genera uno arriba o importa un MP4 para asignarlo al cuerpo vivo de Sofía.</div>';
+      return;
+    }
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    listEl.innerHTML = clips
+      .map(
+        (c) => `
+      <div class="studio-trained-item">
+        <span>✅ <strong>${esc(c.label || c.slot)}</strong></span>
+        <button type="button" class="mini-btn" data-del-slot="${esc(c.slot)}">Quitar</button>
+      </div>`
+      )
+      .join('');
+    listEl.querySelectorAll('[data-del-slot]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const slot = btn.dataset.delSlot;
+        await deleteTrainedMotionClip(slot);
+        this.renderer.unregisterTrainedClip(slot);
+        await this._renderTrainedClipsList();
+      });
     });
   }
 

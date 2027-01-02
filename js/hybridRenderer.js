@@ -12,8 +12,8 @@
  *   suave + asentimientos + inclinación empática) y manos asimétricas, con el fondo 100% congelado.
  */
 
-import { AVATAR_ASSETS } from './config.js?v=51';
-import { MotionGraphController } from './motionGraph.js?v=50';
+import { AVATAR_ASSETS } from './config.js?v=60';
+import { MotionGraphController } from './motionGraph.js?v=60';
 
 const LAM_CDN_URL = 'https://esm.sh/gaussian-splat-renderer-for-lam@latest';
 
@@ -415,6 +415,14 @@ export class HybridAvatarRenderer {
 
   ensureVideoPlayback() {
     this.motionGraph.ensurePlayback();
+  }
+
+  registerTrainedClip(slot, blob) {
+    this.motionGraph.registerTrainedClip(slot, blob, this.activeMode === 'neural-video');
+  }
+
+  unregisterTrainedClip(slot) {
+    this.motionGraph.unregisterTrainedClip(slot);
   }
 
   _handleResize() {
