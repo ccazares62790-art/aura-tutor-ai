@@ -1,19 +1,29 @@
 /**
- * Motor Visual Híbrido Premium v5.1 ($0 — Living Studio GPU Cero-Deformación + Motion Graph + LAM 3DGS)
+ * Motor Visual Híbrido Living Body v7.0 ($0 — 19 Placas Nano Banana + Coreógrafo Situacional + 60 FPS GPU)
  *
- * Corrección VFX Senior (v5.1):
- * - CERO deformación UV sobre labios, dientes, mandíbula, ojos o cejas (elimina por completo
- *   cualquier efecto de boca estirada, dientes deformados o doble labio).
- * - Sincronía labial 100% FOTOGRÁFICA con escalera progresiva de 4 placas pixel-locked (864x1152):
- *     closed (tutor_listening) <-> mid E/I (tutor_mouth_mid) <-> open A (tutor_speaking) / O-U (tutor_mouth_o)
- *   sobre una máscara de boca+mentón calibrada al píxel exacto (`y=0.274..0.406`, cero cortes en mentón).
- * - Mirada fotográfica real (`lookLeft`, `lookRight`, `think`, `blink`) calibrada al píxel exacto (`y=0.222..0.253`).
- * - Movimiento corporal rígido/orgánico sutil en torso (respiración 3.8–4.7 s), cabeza (seguimiento
- *   suave + asentimientos + inclinación empática) y manos asimétricas, con el fondo 100% congelado.
+ * Evolución v7.0 contra el "avatar estático":
+ * - Integra 8 poses corporales reales generadas con Nano Banana (864x1152, manos estrictas de 5 dedos,
+ *   fondo de estudio idéntico):
+ *     • Saludo natural con mano (`poseWelcomeWave`)
+ *     • Explicación con ambas manos abiertas (`poseExplainOpen`)
+ *     • Ilustración de punto clave con mano derecha (`poseExplainPoint`)
+ *     • Escucha atenta con manos suavemente entrelazadas (`poseListenLean`)
+ *     • Reflexión real con mano cerca del mentón (`poseThinkChin`)
+ *     • Empatía sincera con mano en el pecho (`poseEmpathyHeart`)
+ *     • Cambio postural contrapposto en cadera (`poseRelaxedShift`)
+ *     • Postura cálida base (`master`)
+ * - Coreografía situacional no repetitiva (`PoseChoreographer`) con transiciones suaves de ~0.44 s
+ *   enmascaradas con parpadeo biológico real.
+ * - Respiración torácica/clavicular VISIBLE (~3.8–4.6 s), balanceo postural continuo, asentimientos
+ *   y gestos rítmicos de manos sobre cada pose — manteniendo la habitación 100% congelada.
+ * - 0% deformación UV en labios/dientes/ojos: escalera labial fotográfica de 4 visemas y mirada real
+ *   aplicadas estrictamente cuando `faceOverlayWeight` garantiza alineación al píxel exacto.
+ * - Usa solo 7 samplers WebGL (`TEXTURE0..TEXTURE6`), compatible con el 100% de iPhone, iPad y Windows.
  */
 
-import { AVATAR_ASSETS } from './config.js?v=60';
+import { AVATAR_ASSETS } from './config.js?v=70';
 import { MotionGraphController } from './motionGraph.js?v=60';
+import { PoseChoreographer, BODY_POSE_SPECS } from './poseChoreographer.js?v=70';
 
 const LAM_CDN_URL = 'https://esm.sh/gaussian-splat-renderer-for-lam@latest';
 
@@ -26,31 +36,34 @@ const VERTEX_SHADER_SRC = `
   }
 `;
 
-// Fragment Shader Fotográfico v5.1 — 6 samplers GPU, CERO warping en labios/dientes/ojos
+// Fragment Shader Living Body v7.0 — 7 samplers GPU (universales en WebGL1/WebGL2), CERO deformación labial
 const FRAGMENT_SHADER_SRC = `
   precision highp float;
 
   varying vec2 vUv;
 
-  uniform sampler2D uMaster;     // TEXTURE0: tutor_master.jpg
-  uniform sampler2D uExprTex;    // TEXTURE1: expresión coherente activa (listening/empathy/curious/celebrate/think)
-  uniform sampler2D uGazeTex;    // TEXTURE2: mirada fotográfica real (lookLeft / lookRight / think)
-  uniform sampler2D uBlinkTex;   // TEXTURE3: tutor_blink.jpg
-  uniform sampler2D uMouthFrom;  // TEXTURE4: placa labial fotográfica A (closed o mid)
-  uniform sampler2D uMouthTo;    // TEXTURE5: placa labial fotográfica B (mid, open A u O/U)
+  uniform sampler2D uPoseA;      // TEXTURE0: pose corporal actual (cualquiera de las 8 poses Nano Banana)
+  uniform sampler2D uPoseB;      // TEXTURE1: pose corporal destino durante transición suave
+  uniform sampler2D uExprTex;    // TEXTURE2: expresión facial coherente (listening/empathy/curious/celebrate/think)
+  uniform sampler2D uGazeTex;    // TEXTURE3: mirada fotográfica real (lookLeft / lookRight / think)
+  uniform sampler2D uBlinkTex;   // TEXTURE4: tutor_blink.jpg
+  uniform sampler2D uMouthFrom;  // TEXTURE5: placa labial fotográfica A (closed o mid)
+  uniform sampler2D uMouthTo;    // TEXTURE6: placa labial fotográfica B (mid, open A u O/U)
 
   uniform vec2 uCanvasSize;
   uniform vec2 uImageSize;
 
-  uniform vec3 uHeadPose;        // x=yaw, y=pitch, z=roll (rígido, sutil)
-  uniform vec2 uEyeGaze;         // x, y en [-1, 1]
-  uniform float uExprWeight;     // 0..1 peso de expresión facial activa
-  uniform float uGazeBlend;      // 0..1 peso fotográfico de uGazeTex dentro de ojos
-  uniform float uBlink;          // 0..1
-  uniform float uMouthActive;    // 0..1 control exclusivo de escalera labial al hablar
-  uniform float uMouthMix;       // 0..1 transición limpia entre uMouthFrom y uMouthTo
-  uniform vec3 uTorsoMotion;     // x=breath(0..1), y=swayX, z=lean
-  uniform vec2 uHands;           // x=leftHand, y=rightHand
+  uniform float uPoseMix;          // 0..1 transición fluida entre uPoseA y uPoseB
+  uniform float uFaceOverlayGate;  // 0..1 habilita overlays faciales solo en poses con cabeza pixel-locked
+  uniform vec3 uHeadPose;          // x=yaw, y=pitch, z=roll (rígido uniforme)
+  uniform vec2 uEyeGaze;           // x, y en [-1, 1]
+  uniform float uExprWeight;       // 0..1 peso de expresión facial activa
+  uniform float uGazeBlend;        // 0..1 peso fotográfico de mirada
+  uniform float uBlink;            // 0..1 parpadeo real
+  uniform float uMouthActive;      // 0..1 control exclusivo de escalera labial al hablar
+  uniform float uMouthMix;         // 0..1 transición limpia entre uMouthFrom y uMouthTo
+  uniform vec3 uTorsoMotion;       // x=breath(0..1), y=swayX, z=lean
+  uniform vec2 uHands;             // x=leftHand, y=rightHand
 
   float ellipseMask(vec2 uv, vec2 center, vec2 radius, float softness) {
     vec2 d = (uv - center) / radius;
@@ -88,87 +101,96 @@ const FRAGMENT_SHADER_SRC = `
     vec2 baseUv = clamp(uv, 0.001, 0.999);
     vec2 sampleUv = baseUv;
 
-    // 2. MOVIMIENTO CORPORAL ORGÁNICO SUTIL (FONDO 100% CONGELADO, CERO DEFORMACIÓN INTERNA EN ROSTRO)
+    // 2. BIOMECÁNICA CONTINUA VISIBLE SOBRE CADA POSE (FONDO DE ESTUDIO 100% INMÓVIL)
 
-    // A) Respiración biológica en pecho/hombros + balanceo postural suave
-    float torsoCore = ellipseMask(baseUv, vec2(0.505, 0.59), vec2(0.260, 0.225), 0.56);
-    float shoulderL = ellipseMask(baseUv, vec2(0.315, 0.52), vec2(0.105, 0.125), 0.62);
-    float shoulderR = ellipseMask(baseUv, vec2(0.705, 0.52), vec2(0.105, 0.125), 0.62);
-    float bodyUpperMask = clamp(torsoCore + (shoulderL + shoulderR) * 0.50, 0.0, 1.0);
+    // A) Respiración torácica y clavicular visible (~3.8–4.6 s) + balanceo postural suave
+    float torsoCore = ellipseMask(baseUv, vec2(0.505, 0.60), vec2(0.285, 0.255), 0.54);
+    float shoulderL = ellipseMask(baseUv, vec2(0.300, 0.51), vec2(0.125, 0.145), 0.60);
+    float shoulderR = ellipseMask(baseUv, vec2(0.715, 0.51), vec2(0.125, 0.145), 0.60);
+    float bodyUpperMask = clamp(torsoCore + (shoulderL + shoulderR) * 0.58, 0.0, 1.0);
 
     float breathDelta = uTorsoMotion.x - 0.5;
     float swayX = uTorsoMotion.y;
     float lean = uTorsoMotion.z;
 
-    sampleUv.y += breathDelta * 0.0062 * bodyUpperMask;
-    sampleUv.x -= (baseUv.x - 0.505) * (breathDelta * 0.009 + lean * 0.06) * bodyUpperMask;
-    sampleUv.x -= swayX * 0.45 * bodyUpperMask;
+    // Amplitud calibrada para notarse viva en pantalla de iPhone sin deformar jamás el fondo
+    sampleUv.y += breathDelta * 0.0128 * bodyUpperMask;
+    sampleUv.x -= (baseUv.x - 0.505) * (breathDelta * 0.016 + lean * 0.085) * bodyUpperMask;
+    sampleUv.x -= swayX * 0.95 * bodyUpperMask;
 
-    // B) Manos asimétricas (micro-gesto conversacional elegante al hablar)
-    float leftHandMask  = ellipseMask(baseUv, vec2(0.365, 0.768), vec2(0.122, 0.082), 0.58);
-    float rightHandMask = ellipseMask(baseUv, vec2(0.625, 0.772), vec2(0.128, 0.082), 0.58);
-    sampleUv.y += uHands.x * 0.0100 * leftHandMask;
-    sampleUv.x -= uHands.x * 0.0050 * leftHandMask;
-    sampleUv.y += uHands.y * 0.0095 * rightHandMask;
-    sampleUv.x += uHands.y * 0.0055 * rightHandMask;
+    // B) Impulso rítmico suave en la zona de manos/antebrazos al explicar
+    float leftHandZone  = ellipseMask(baseUv, vec2(0.295, 0.675), vec2(0.165, 0.175), 0.58);
+    float rightHandZone = ellipseMask(baseUv, vec2(0.680, 0.715), vec2(0.165, 0.160), 0.58);
+    sampleUv.y += uHands.x * 0.0135 * leftHandZone;
+    sampleUv.x -= uHands.x * 0.0065 * leftHandZone;
+    sampleUv.y += uHands.y * 0.0130 * rightHandZone;
+    sampleUv.x += uHands.y * 0.0065 * rightHandZone;
 
-    // C) Cabeza rígida uniforme (hereda respiración del torso + giro/inclinación/asentimiento sutil)
-    //    Usar peso uniforme 1.0 dentro de todo el rostro preserva 100% la geometría exacta de ojos/labios/dientes.
+    // C) Cabeza rígida uniforme (hereda respiración y vaivén del torso + giro/inclinación/asentimientos visibles)
     vec2 neckPivot = vec2(0.490, 0.404);
-    float headOuter = ellipseMask(baseUv, vec2(0.498, 0.228), vec2(0.190, 0.174), 0.44);
-    float neckMask  = ellipseMask(baseUv, vec2(0.492, 0.368), vec2(0.095, 0.072), 0.64);
-    float headRigid = clamp(headOuter + neckMask * 0.45, 0.0, 1.0);
+    float headOuter = ellipseMask(baseUv, vec2(0.498, 0.228), vec2(0.196, 0.178), 0.44);
+    float neckMask  = ellipseMask(baseUv, vec2(0.492, 0.368), vec2(0.098, 0.075), 0.64);
+    float headRigid = clamp(headOuter + neckMask * 0.48, 0.0, 1.0);
 
-    sampleUv.x -= swayX * 0.55 * headRigid;
-    sampleUv.y += breathDelta * 0.0032 * headRigid;
+    sampleUv.x -= swayX * 1.05 * headRigid;
+    sampleUv.y += breathDelta * 0.0065 * headRigid;
 
-    float headRoll = -uHeadPose.z * 0.65 * headRigid;
+    float headRoll = -uHeadPose.z * 0.92 * headRigid;
     sampleUv = rotateAround(sampleUv, neckPivot, headRoll);
-    sampleUv.x -= uHeadPose.x * 0.020 * headRigid;
-    sampleUv.y -= uHeadPose.y * 0.028 * headRigid;
+    sampleUv.x -= uHeadPose.x * 0.028 * headRigid;
+    sampleUv.y -= uHeadPose.y * 0.038 * headRigid;
 
-    // NOTA VFX: CERO deformación UV en boca, dientes, mandíbula, ojos o cejas.
+    // Micro-impulso orgánico durante el cruce postural (evita sensación plana de fundido estático)
+    float transPeak = sin(uPoseMix * 3.14159265);
+    sampleUv.y -= transPeak * 0.0032 * clamp(bodyUpperMask + headRigid, 0.0, 1.0);
+
+    // NOTA VFX ESTRICTA: 0.0% de deformación UV sobre labios, dientes, mandíbula o ojos
     vec2 faceUv = clamp(sampleUv, 0.001, 0.999);
 
-    // 3. COMPOSICIÓN FOTOGRÁFICA MULTI-PLACA CALIBRADA AL PÍXEL EXACTO (864x1152)
-    vec3 colBase  = texture2D(uMaster, faceUv).rgb;
-    vec3 colExpr  = texture2D(uExprTex, faceUv).rgb;
-    vec3 colGaze  = texture2D(uGazeTex, faceUv).rgb;
-    vec3 colBlink = texture2D(uBlinkTex, faceUv).rgb;
+    // 3. MEZCLA FLUIDA DE POSES CORPORALES SITUACIONALES (8 POSES REALES DE NANO BANANA)
+    vec3 colPoseA = texture2D(uPoseA, faceUv).rgb;
+    vec3 colPoseB = texture2D(uPoseB, faceUv).rgb;
+    vec3 col = mix(colPoseA, colPoseB, clamp(uPoseMix, 0.0, 1.0));
 
-    // Máscara de rostro completo (cubre cejas, ojos, mejillas, labios y mentón completo y=0.18..0.39)
-    float faceRegion = ellipseMask(faceUv, vec2(0.480, 0.286), vec2(0.155, 0.132), 0.45);
-    vec3 col = mix(colBase, colExpr, clamp(uExprWeight * faceRegion, 0.0, 1.0));
+    // 4. OVERLAYS FACIALES FOTOGRÁFICOS (SOLO CUANDO EL ROSTRO ESTÁ 100% PIXEL-LOCKED)
+    if (uFaceOverlayGate > 0.01) {
+      vec3 colExpr  = texture2D(uExprTex, faceUv).rgb;
+      vec3 colGaze  = texture2D(uGazeTex, faceUv).rgb;
+      vec3 colBlink = texture2D(uBlinkTex, faceUv).rgb;
 
-    // Mirada fotográfica real (calibrada al diffBox real x=[0.417..0.542], y=[0.229..0.243])
-    float eyeBox = ellipseMask(faceUv, vec2(0.479, 0.236), vec2(0.092, 0.025), 0.52);
-    float gazeAlpha = clamp(uGazeBlend * eyeBox * (1.0 - uBlink), 0.0, 0.95);
-    col = mix(col, colGaze, gazeAlpha);
+      float faceRegion = ellipseMask(faceUv, vec2(0.480, 0.286), vec2(0.155, 0.132), 0.45);
+      col = mix(col, colExpr, clamp(uExprWeight * faceRegion * uFaceOverlayGate, 0.0, 1.0));
 
-    // Parpadeo fotográfico real (calibrado al diffBox real x=[0.398..0.565], y=[0.222..0.253])
-    float eyeBlinkStrip = ellipseMask(faceUv, vec2(0.481, 0.237), vec2(0.105, 0.030), 0.50);
-    col = mix(col, colBlink, clamp(uBlink * eyeBlinkStrip, 0.0, 0.98));
+      // Mirada fotográfica real (x=[0.417..0.542], y=[0.229..0.243])
+      float eyeBox = ellipseMask(faceUv, vec2(0.479, 0.236), vec2(0.092, 0.025), 0.52);
+      float gazeAlpha = clamp(uGazeBlend * eyeBox * (1.0 - uBlink) * uFaceOverlayGate, 0.0, 0.95);
+      col = mix(col, colGaze, gazeAlpha);
 
-    // Escalera labial 100% fotográfica al hablar (cubre labios + mentón completo y=0.276..0.404, debajo de la nariz)
-    if (uMouthActive > 0.005) {
-      vec3 colMouthA = texture2D(uMouthFrom, faceUv).rgb;
-      vec3 colMouthB = texture2D(uMouthTo, faceUv).rgb;
-      float crispMix = smoothstep(0.12, 0.88, clamp(uMouthMix, 0.0, 1.0));
-      vec3 colMouth = mix(colMouthA, colMouthB, crispMix);
+      // Parpadeo fotográfico real (x=[0.398..0.565], y=[0.222..0.253])
+      float eyeBlinkStrip = ellipseMask(faceUv, vec2(0.481, 0.237), vec2(0.105, 0.030), 0.50);
+      col = mix(col, colBlink, clamp(uBlink * eyeBlinkStrip * uFaceOverlayGate, 0.0, 0.98));
 
-      float mouthEllipse = ellipseMask(faceUv, vec2(0.480, 0.334), vec2(0.112, 0.074), 0.44);
-      float belowNose = smoothstep(0.274, 0.292, faceUv.y);
-      float mouthChinMask = mouthEllipse * belowNose;
-      col = mix(col, colMouth, clamp(uMouthActive * mouthChinMask, 0.0, 1.0));
+      // Escalera labial 100% fotográfica de 4 estados al hablar (cero deformación, mentón completo)
+      if (uMouthActive > 0.005) {
+        vec3 colMouthA = texture2D(uMouthFrom, faceUv).rgb;
+        vec3 colMouthB = texture2D(uMouthTo, faceUv).rgb;
+        float crispMix = smoothstep(0.12, 0.88, clamp(uMouthMix, 0.0, 1.0));
+        vec3 colMouth = mix(colMouthA, colMouthB, crispMix);
+
+        float mouthEllipse = ellipseMask(faceUv, vec2(0.480, 0.334), vec2(0.112, 0.074), 0.44);
+        float belowNose = smoothstep(0.274, 0.292, faceUv.y);
+        float mouthChinMask = mouthEllipse * belowNose;
+        col = mix(col, colMouth, clamp(uMouthActive * mouthChinMask * uFaceOverlayGate, 0.0, 1.0));
+      }
+
+      // Micro-brillo corneal sutil
+      float catchL = 1.0 - smoothstep(0.0, 0.0034, length(faceUv - (vec2(0.425, 0.235) + uEyeGaze * vec2(0.0035, 0.0018))));
+      float catchR = 1.0 - smoothstep(0.0, 0.0034, length(faceUv - (vec2(0.529, 0.229) + uEyeGaze * vec2(0.0035, 0.0018))));
+      col += vec3(0.13) * (catchL + catchR) * (1.0 - uBlink) * uFaceOverlayGate;
     }
 
-    // 4. Micro-brillo corneal muy sutil siguiendo la mirada
-    float catchL = 1.0 - smoothstep(0.0, 0.0034, length(faceUv - (vec2(0.425, 0.235) + uEyeGaze * vec2(0.0035, 0.0018))));
-    float catchR = 1.0 - smoothstep(0.0, 0.0034, length(faceUv - (vec2(0.529, 0.229) + uEyeGaze * vec2(0.0035, 0.0018))));
-    col += vec3(0.14) * (catchL + catchR) * (1.0 - uBlink);
-
-    // 5. Degradado inferior sutil para subtítulos + viñeta lateral elegante en PC panorámico
-    float lowerGrad = (1.0 - smoothstep(0.0, 0.22, vUv.y)) * 0.30;
+    // 5. Viñeta lateral elegante en pantallas panorámicas PC
+    float lowerGrad = (1.0 - smoothstep(0.0, 0.18, vUv.y)) * 0.22;
     col *= (1.0 - lowerGrad);
     vec3 studioBg = mix(
       vec3(0.055, 0.06, 0.09),
@@ -192,6 +214,9 @@ export class HybridAvatarRenderer {
     this.isClausePaused = false;
 
     this.motionGraph = new MotionGraphController(this.neuralVideoEl, this.speakVideoEl);
+    this.poseChoreo = new PoseChoreographer({
+      onRequestBlink: () => this.behavior?.triggerBlink?.(),
+    });
 
     this.gl = null;
     this.ctx2d = null;
@@ -205,9 +230,8 @@ export class HybridAvatarRenderer {
     this.loaded = false;
     this.lamRenderer = null;
 
-    // Estado suave de expresión coherente (evita mezclar dos bocas opuestas a la vez)
     this.currentExprKey = 'listening';
-    this.exprBlend = 0.7;
+    this.exprBlend = 0.0;
     this.mouthActiveBlend = 0;
     this.smoothJaw = 0;
     this.smoothFunnel = 0;
@@ -215,6 +239,7 @@ export class HybridAvatarRenderer {
     this.running = false;
     this.rafId = null;
     this.lastFrame = null;
+    this._lastLoopTs = performance.now();
 
     this._handleResize = this._handleResize.bind(this);
     this._loop = this._loop.bind(this);
@@ -225,6 +250,10 @@ export class HybridAvatarRenderer {
     this._initWebGL();
     this._handleResize();
     window.addEventListener('resize', this._handleResize);
+
+    // Registrar las poses corporales que cargaron exitosamente en el Coreógrafo Situacional
+    const loadedPoseKeys = Object.keys(BODY_POSE_SPECS).filter((k) => this._actuallyLoadedKeys?.has(k));
+    this.poseChoreo.setAvailablePoses(loadedPoseKeys);
 
     this.motionGraph.discoverClips().catch(() => {});
 
@@ -239,6 +268,7 @@ export class HybridAvatarRenderer {
     }
 
     this.running = true;
+    this._lastLoopTs = performance.now();
     this.rafId = requestAnimationFrame(this._loop);
   }
 
@@ -248,7 +278,12 @@ export class HybridAvatarRenderer {
     window.removeEventListener('resize', this._handleResize);
   }
 
+  triggerWelcomeWave() {
+    this.poseChoreo.triggerWelcomeWave();
+  }
+
   async _preloadNanoBananaFrames() {
+    const loadedKeys = new Set();
     const loadOne = ([key, src]) =>
       new Promise((resolve) => {
         const img = new Image();
@@ -256,6 +291,7 @@ export class HybridAvatarRenderer {
         img.decoding = 'async';
         img.onload = () => {
           this.images[key] = img;
+          loadedKeys.add(key);
           resolve(true);
         };
         img.onerror = () => resolve(false);
@@ -269,6 +305,7 @@ export class HybridAvatarRenderer {
       for (const k of Object.keys(AVATAR_ASSETS)) {
         if (!this.images[k]) this.images[k] = fallback;
       }
+      this._actuallyLoadedKeys = loadedKeys;
       this.loaded = true;
     }
   }
@@ -325,21 +362,22 @@ export class HybridAvatarRenderer {
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
     const uNames = [
-      'uMaster', 'uExprTex', 'uGazeTex', 'uBlinkTex', 'uMouthFrom', 'uMouthTo',
-      'uCanvasSize', 'uImageSize', 'uHeadPose', 'uEyeGaze',
-      'uExprWeight', 'uGazeBlend', 'uBlink', 'uMouthActive', 'uMouthMix',
-      'uTorsoMotion', 'uHands',
+      'uPoseA', 'uPoseB', 'uExprTex', 'uGazeTex', 'uBlinkTex', 'uMouthFrom', 'uMouthTo',
+      'uCanvasSize', 'uImageSize', 'uPoseMix', 'uFaceOverlayGate',
+      'uHeadPose', 'uEyeGaze', 'uExprWeight', 'uGazeBlend', 'uBlink',
+      'uMouthActive', 'uMouthMix', 'uTorsoMotion', 'uHands',
     ];
     for (const name of uNames) {
       this.uniforms[name] = gl.getUniformLocation(prog, name);
     }
 
-    gl.uniform1i(this.uniforms.uMaster, 0);
-    gl.uniform1i(this.uniforms.uExprTex, 1);
-    gl.uniform1i(this.uniforms.uGazeTex, 2);
-    gl.uniform1i(this.uniforms.uBlinkTex, 3);
-    gl.uniform1i(this.uniforms.uMouthFrom, 4);
-    gl.uniform1i(this.uniforms.uMouthTo, 5);
+    gl.uniform1i(this.uniforms.uPoseA, 0);
+    gl.uniform1i(this.uniforms.uPoseB, 1);
+    gl.uniform1i(this.uniforms.uExprTex, 2);
+    gl.uniform1i(this.uniforms.uGazeTex, 3);
+    gl.uniform1i(this.uniforms.uBlinkTex, 4);
+    gl.uniform1i(this.uniforms.uMouthFrom, 5);
+    gl.uniform1i(this.uniforms.uMouthTo, 6);
 
     this._uploadAllTextures();
   }
@@ -379,7 +417,7 @@ export class HybridAvatarRenderer {
     }
 
     const labels = {
-      'living-studio': 'Presencia Viva Premium (60 FPS)',
+      'living-studio': 'Presencia Viva Nano Banana (60 FPS)',
       'neural-video': 'Video Real (Grafo LivePortrait)',
       'lam-3dgs': '3D Gaussian (LAM)',
     };
@@ -407,8 +445,8 @@ export class HybridAvatarRenderer {
       this.setMode('lam-3dgs', '3D Gaussian (LAM)');
       return true;
     } catch (err) {
-      console.warn('[HybridRenderer] Fallback a Presencia Viva Premium:', err);
-      this.setMode('living-studio', 'Presencia Viva Premium');
+      console.warn('[HybridRenderer] Fallback a Presencia Viva Nano Banana:', err);
+      this.setMode('living-studio', 'Presencia Viva Nano Banana');
       return false;
     }
   }
@@ -447,12 +485,22 @@ export class HybridAvatarRenderer {
 
   _loop(now) {
     if (!this.running) return;
+    const dt = Math.min(0.05, Math.max(0.001, (now - this._lastLoopTs) / 1000));
+    this._lastLoopTs = now;
+
     const frame = this.behavior.step(now);
     this.lastFrame = frame;
 
     if (this.activeMode === 'living-studio') {
       if (this.gl && this.program && this.loaded) {
-        this._renderWebGL(frame);
+        const poseState = this.poseChoreo.step(now, dt, {
+          state: frame.state,
+          emotion: frame.emotion,
+          socialOverlay: frame.socialOverlay,
+          isClausePaused: this.isClausePaused,
+          userSpeaking: Boolean(this.behavior?.kinesics?.userSpeaking),
+        });
+        this._renderWebGL(frame, poseState);
       } else if (this.ctx2d) {
         this._renderFallback2D();
       }
@@ -467,25 +515,25 @@ export class HybridAvatarRenderer {
     this.rafId = requestAnimationFrame(this._loop);
   }
 
-  _renderWebGL(frame) {
+  _renderWebGL(frame, poseState) {
     const gl = this.gl;
     const u = this.uniforms;
 
-    // 1. Elegir UNA sola expresión coherente (evita mezclar dos bocas distintas a la vez)
+    // 1. Expresión facial coherente (solo aplicada cuando el rostro está pixel-locked)
     const social = frame.socialOverlay || { expression: null, strength: 0 };
     let desiredExpr = frame.emotion === 'speaking' ? 'warm' : frame.emotion;
     if (social.expression && social.strength > 0.35) {
       desiredExpr = social.expression;
     }
 
-    // Cuando deseamos 'warm', mostramos master (sonrisa cálida); para las demás, su placa dedicada
-    const targetTexKey = desiredExpr === 'warm' ? 'master' : desiredExpr;
+    const targetTexKey = desiredExpr === 'warm' || poseState.activePoseName === 'poseListenLean'
+      ? 'master'
+      : desiredExpr;
     if (targetTexKey === 'master') {
       this.exprBlend += (0 - this.exprBlend) * 0.16;
     } else if (targetTexKey === this.currentExprKey) {
       this.exprBlend += (1 - this.exprBlend) * 0.16;
     } else {
-      // Transición limpia pasando por master rápido en ~140 ms (nunca superpone dos emociones opuestas)
       this.exprBlend += (0 - this.exprBlend) * 0.24;
       if (this.exprBlend < 0.08) {
         this.currentExprKey = targetTexKey;
@@ -509,7 +557,7 @@ export class HybridAvatarRenderer {
       gazeBlend = Math.min(0.95, Math.abs(ex) * 1.15);
     }
 
-    // 3. Escalera Labial 100% Fotográfica de 4 estados (closed <-> mid <-> open A / rounded O-U)
+    // 3. Escalera Labial 100% Fotográfica de 4 estados (closed <-> mid <-> open A / O-U)
     const isActivelySpeaking = frame.state === 'SPEAKING' && !this.isClausePaused;
     this.mouthActiveBlend += ((isActivelySpeaking ? 1 : 0) - this.mouthActiveBlend) * (isActivelySpeaking ? 0.35 : 0.22);
 
@@ -518,24 +566,20 @@ export class HybridAvatarRenderer {
     this.smoothJaw += (rawJaw - this.smoothJaw) * 0.36;
     this.smoothFunnel += (rawFunnel - this.smoothFunnel) * 0.32;
 
-    // Mapear apertura acústica/fonética a 2 placas ADYACENTES para CERO doble labio
     let mouthFromKey = 'listening';
     let mouthToKey = 'mouthMid';
     let mouthMix = 0;
 
     const openness = Math.max(0, Math.min(1, this.smoothJaw * 1.15 + this.smoothFunnel * 0.35));
     if (openness < 0.34) {
-      // Cerrada (M/B/P/reposo) <-> Ligeramente abierta (E/I/S)
       mouthFromKey = 'listening';
       mouthToKey = 'mouthMid';
       mouthMix = openness / 0.34;
     } else if (this.smoothFunnel > 0.30) {
-      // Ligeramente abierta <-> Vocal redondeada O/U
       mouthFromKey = 'mouthMid';
       mouthToKey = 'mouthO';
       mouthMix = Math.min(1, (openness - 0.34) / 0.50);
     } else {
-      // Ligeramente abierta <-> Vocal abierta A
       mouthFromKey = 'mouthMid';
       mouthToKey = 'speaking';
       mouthMix = Math.min(1, (openness - 0.34) / 0.55);
@@ -543,23 +587,26 @@ export class HybridAvatarRenderer {
 
     const blink = ((frame.blendshapes.eyeBlinkLeft || 0) + (frame.blendshapes.eyeBlinkRight || 0)) * 0.5;
 
-    // 4. Enlazar las 6 texturas GPU
+    // 4. Enlazar las 7 texturas GPU
     gl.useProgram(this.program);
 
     const bindTex = (unit, key) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, this.textures[key] || this.textures.master);
     };
-    bindTex(0, 'master');
-    bindTex(1, this.currentExprKey);
-    bindTex(2, gazeKey);
-    bindTex(3, 'blink');
-    bindTex(4, mouthFromKey);
-    bindTex(5, mouthToKey);
+    bindTex(0, poseState.fromPose);
+    bindTex(1, poseState.toPose);
+    bindTex(2, this.currentExprKey);
+    bindTex(3, gazeKey);
+    bindTex(4, 'blink');
+    bindTex(5, mouthFromKey);
+    bindTex(6, mouthToKey);
 
-    // 5. Subir uniforms
+    // 5. Subir uniforms biomecánicos y posturales
     gl.uniform2f(u.uCanvasSize, this.viewW || this.canvas.width, this.viewH || this.canvas.height);
     gl.uniform2f(u.uImageSize, this.imgSize.w, this.imgSize.h);
+    gl.uniform1f(u.uPoseMix, poseState.poseMix);
+    gl.uniform1f(u.uFaceOverlayGate, poseState.faceOverlayWeight);
     gl.uniform3f(u.uHeadPose, frame.headPose.yaw, frame.headPose.pitch, frame.headPose.roll);
     gl.uniform2f(u.uEyeGaze, ex, ey);
     gl.uniform1f(u.uExprWeight, this.exprBlend);

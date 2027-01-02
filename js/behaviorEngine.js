@@ -13,7 +13,7 @@
  */
 
 import { SpanishLipSyncTimeline } from './spanishLipSync.js';
-import { KinesicsEngine } from './kinesicsEngine.js?v=50';
+import { KinesicsEngine } from './kinesicsEngine.js?v=70';
 
 export const ARKIT_CHANNELS = [
   'eyeBlinkLeft', 'eyeBlinkRight',

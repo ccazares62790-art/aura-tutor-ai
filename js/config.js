@@ -17,6 +17,14 @@ export const AVATAR_ASSETS = {
   celebrate: './assets/tutor/tutor_celebrate.jpg',
   lookLeft: './assets/tutor/tutor_look_left.jpg',
   lookRight: './assets/tutor/tutor_look_right.jpg',
+  // 7 poses corporales situacionales de cuerpo superior completo (Nano Banana 864x1152)
+  poseWelcomeWave: './assets/tutor/pose_welcome_wave.jpg',
+  poseExplainOpen: './assets/tutor/pose_explain_open.jpg',
+  poseExplainPoint: './assets/tutor/pose_explain_point.jpg',
+  poseListenLean: './assets/tutor/pose_listen_lean.jpg',
+  poseThinkChin: './assets/tutor/pose_think_chin.jpg',
+  poseEmpathyHeart: './assets/tutor/pose_empathy_heart.jpg',
+  poseRelaxedShift: './assets/tutor/pose_relaxed_shift.jpg',
 };
 
 export const REGIONAL_MODISMOS = {

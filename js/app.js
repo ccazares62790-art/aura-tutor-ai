@@ -8,11 +8,11 @@
  *   nota tus expresiones de duda/sonrisa/ausencia y mantiene una conversación natural por iniciativa propia.
  */
 
-import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=61';
+import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=70';
 import { GEMINI_MEXICAN_VOICES } from './mexicanProsody.js?v=43';
 import { detectHardwareProfile } from './hardwareDetector.js';
-import { HumanBehaviorEngine } from './behaviorEngine.js?v=50';
-import { HybridAvatarRenderer } from './hybridRenderer.js?v=60';
+import { HumanBehaviorEngine } from './behaviorEngine.js?v=70';
+import { HybridAvatarRenderer } from './hybridRenderer.js?v=70';
 import { Audio2ArkEngine } from './audio2ArkEngine.js';
 import { NeuralTtsEngine } from './neuralTtsEngine.js?v=61';
 import { WhiteboardEngine } from './whiteboardEngine.js';
@@ -395,11 +395,12 @@ class AutonomousSofiaApp {
       this.vad.start().catch(() => {});
     }
 
-    // 4. Arrancar Director Autónomo y saludar EN VOZ ALTA de inmediato (dentro de la sesión ya desbloqueada)
+    // 4. Arrancar Director Autónomo, saludar con la mano (poseWelcomeWave) y hablar EN VOZ ALTA
     this.director.start();
     this.director.hasGreetedInitial = true;
     this.director.lastProactiveAt = Date.now();
     this.isPreparingSpeech = true;
+    this.renderer.triggerWelcomeWave();
     const region = REGIONAL_MODISMOS[this.settings.region] || REGIONAL_MODISMOS.mexico;
     const hello = this.settings.studentName
       ? `¡Hola, ${this.settings.studentName}! Qué gusto verte por acá. ¿De qué te gustaría que platiquemos hoy?`

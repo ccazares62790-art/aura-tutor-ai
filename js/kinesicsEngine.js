@@ -425,9 +425,9 @@ export class KinesicsEngine {
     const headPitch = this.springs.headPitch.step(targetHeadPitch, dt);
     const headRoll = this.springs.headRoll.step(targetHeadRoll, dt);
 
-    // 6. Balanceo postural del torso (figura-8 orgánica muy suave)
-    const targetTorsoSway = Math.sin(tSec * 0.29) * 0.0055 + dzX * 0.0045;
-    const targetTorsoLean = this.proximityInterest * 0.04 + (this.userSpeaking ? 0.006 : 0);
+    // 6. Balanceo postural del torso (figura-8 orgánica visible pero elegante)
+    const targetTorsoSway = Math.sin(tSec * 0.34) * 0.0085 + Math.cos(tSec * 0.61) * 0.003 + dzX * 0.0065;
+    const targetTorsoLean = this.proximityInterest * 0.05 + (this.userSpeaking ? 0.010 : 0);
     const torsoSwayX = this.springs.torsoSwayX.step(targetTorsoSway, dt);
     const torsoLean = this.springs.torsoLean.step(targetTorsoLean, dt);
 
