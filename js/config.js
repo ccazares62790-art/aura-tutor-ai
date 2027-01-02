@@ -11,6 +11,8 @@ export const AVATAR_ASSETS = {
   think: './assets/tutor/tutor_think.jpg',
   blink: './assets/tutor/tutor_blink.jpg',
   speaking: './assets/tutor/tutor_speaking.jpg',
+  mouthMid: './assets/tutor/tutor_mouth_mid.jpg',
+  mouthO: './assets/tutor/tutor_mouth_o.jpg',
   curious: './assets/tutor/tutor_curious.jpg',
   celebrate: './assets/tutor/tutor_celebrate.jpg',
   lookLeft: './assets/tutor/tutor_look_left.jpg',

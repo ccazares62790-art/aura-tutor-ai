@@ -8,11 +8,11 @@
  *   nota tus expresiones de duda/sonrisa/ausencia y mantiene una conversación natural por iniciativa propia.
  */
 
-import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=50';
+import { DEFAULT_TUTOR_SETTINGS, REGIONAL_MODISMOS, SUBJECT_PRESETS } from './config.js?v=51';
 import { GEMINI_MEXICAN_VOICES } from './mexicanProsody.js?v=43';
 import { detectHardwareProfile } from './hardwareDetector.js';
 import { HumanBehaviorEngine } from './behaviorEngine.js?v=50';
-import { HybridAvatarRenderer } from './hybridRenderer.js?v=50';
+import { HybridAvatarRenderer } from './hybridRenderer.js?v=51';
 import { Audio2ArkEngine } from './audio2ArkEngine.js';
 import { NeuralTtsEngine } from './neuralTtsEngine.js?v=43';
 import { WhiteboardEngine } from './whiteboardEngine.js';
